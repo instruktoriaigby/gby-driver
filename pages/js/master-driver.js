@@ -1,4 +1,5 @@
 import { t } from '../../i18n.js';
+import { isReportPhoto, safePhotoName, saveReportWithPhotos, uploadReportPhotos } from './report-photos.js';
 
 export async function initMasterDriver({ supabase, user, profile }) {
   const tx = (key, fallback) => {
@@ -974,48 +975,18 @@ export async function initMasterDriver({ supabase, user, profile }) {
     return true;
   }
 
-  async function uploadPhotos(schemeId) {
-    const rows = [];
-
-    for (const [category, file] of state.files.entries()) {
-      const safeName = String(file.name || 'photo.jpg')
-        .toLowerCase()
-        .replace(/[^a-z0-9._-]+/g, '-')
-        .replace(/-+/g, '-')
-        .replace(/^-|-$/g, '') || 'photo.jpg';
-
-      const filePath = `${schemeId}/${category}/${Date.now()}-${safeName}`;
-
-      const { error: uploadError } = await supabase
-        .storage
-        .from('loading-scheme-photos')
-        .upload(filePath, file, {
-          cacheControl: '3600',
-          contentType: file.type || 'image/jpeg',
-          upsert: false
-        });
-
-      if (uploadError) throw uploadError;
-
-      rows.push({
-        scheme_id: schemeId,
-        category,
-        file_path: filePath,
-        file_name: file.name,
-        mime_type: file.type || null,
-        size_bytes: file.size || null,
-        is_required: requiredPhotoCategories.includes(category),
-        uploaded_by: user.id
-      });
-    }
-
-    if (!rows.length) return;
-
-    const { error: insertError } = await supabase
-      .from('loading_scheme_photos')
-      .insert(rows);
-
-    if (insertError) throw insertError;
+  async function submitLoadingScheme(existing, payload, cars) {
+    const attempt = crypto.randomUUID();
+    const bucket = supabase.storage.from('loading-scheme-photos');
+    const entries = [...state.files].map(([category, file]) => ({ category, file }));
+    const photos = await uploadReportPhotos(bucket, entries, (file, category) =>
+      `${existing?.id || attempt}/${category}/${attempt}-${safePhotoName(file)}`
+    );
+    await saveReportWithPhotos(supabase, 'submit_loading_scheme', {
+      p_scheme_id: existing ? String(existing.id) : null,
+      p_report: payload,
+      p_cars: cars
+    }, bucket, photos.map(photo => ({ ...photo, is_required: requiredPhotoCategories.includes(photo.category) })));
   }
 
   async function saveAndSubmit() {
@@ -1044,54 +1015,14 @@ export async function initMasterDriver({ supabase, user, profile }) {
         updated_at: new Date().toISOString()
       };
 
-      let schemeId = existing?.id;
-
-      if (existing) {
-        const { error } = await supabase
-          .from('loading_scheme_tasks')
-          .update(payload)
-          .eq('id', existing.id)
-          .eq('transport_mode', transportMode);
-
-        if (error) throw error;
-      } else {
-        const { data, error } = await supabase
-          .from('loading_scheme_tasks')
-          .insert({
-            ...payload,
-            created_by: user.id
-          })
-          .select('id')
-          .single();
-
-        if (error) throw error;
-        schemeId = data.id;
-      }
-
       const cars = isTruckMode ? [] : collectCarRows();
-
-      await supabase
-        .from('loading_scheme_cars')
-        .delete()
-        .eq('scheme_id', schemeId);
-
       const carRows = cars.map((car, index) => ({
-        scheme_id: schemeId,
         car_make: car.make,
         car_model: car.model || null,
         car_count: Number(car.count) || 1,
         sort_order: index
       }));
-
-      if (carRows.length) {
-        const { error: carsError } = await supabase
-          .from('loading_scheme_cars')
-          .insert(carRows);
-
-        if (carsError) throw carsError;
-      }
-
-      await uploadPhotos(schemeId);
+      await submitLoadingScheme(existing, payload, carRows);
 
       alert(tr('loading_schemes.submitted_success', 'Schema pateikta patvirtinimui'));
       clearForm();
@@ -1944,7 +1875,7 @@ export async function initMasterDriver({ supabase, user, profile }) {
 
     if (!category || !file) return;
 
-    if (!file.type.startsWith('image/')) {
+    if (!isReportPhoto(file)) {
       alert(tr('loading_schemes.images_only', 'Galima kelti tik nuotraukas'));
       input.value = '';
       return;

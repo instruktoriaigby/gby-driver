@@ -1,4 +1,5 @@
 import { t } from '../../i18n.js';
+import { isReportPhoto, safePhotoName, saveReportWithPhotos, uploadReportPhotos } from './report-photos.js';
 
 export async function initVilkikoPriemimas({ supabase, user, profile }) {
   const role = profile?.role || 'driver';
@@ -409,7 +410,7 @@ export async function initVilkikoPriemimas({ supabase, user, profile }) {
 
       if (!category || !file) return;
 
-      if (!file.type.startsWith('image/')) {
+      if (!isReportPhoto(file)) {
         alert(tr('truck_acceptance.images_only', 'Galima kelti tik nuotraukas'));
         input.value = '';
         return;
@@ -465,107 +466,14 @@ export async function initVilkikoPriemimas({ supabase, user, profile }) {
     document.head.appendChild(style);
   }
 
-    async function compressTruckAcceptanceImage(file, maxSide = 1600, quality = 0.72) {
-    try {
-      if (!file || !file.type || !file.type.startsWith('image/')) return file;
-
-      const imageUrl = URL.createObjectURL(file);
-
-      const img = await new Promise((resolve, reject) => {
-        const image = new Image();
-        image.onload = () => resolve(image);
-        image.onerror = reject;
-        image.src = imageUrl;
-      });
-
-      const width = img.naturalWidth || img.width;
-      const height = img.naturalHeight || img.height;
-
-      if (!width || !height) {
-        URL.revokeObjectURL(imageUrl);
-        return file;
-      }
-
-      const scale = Math.min(1, maxSide / Math.max(width, height));
-      const targetWidth = Math.max(1, Math.round(width * scale));
-      const targetHeight = Math.max(1, Math.round(height * scale));
-
-      const canvas = document.createElement('canvas');
-      canvas.width = targetWidth;
-      canvas.height = targetHeight;
-
-      const ctx = canvas.getContext('2d', { alpha: false });
-      ctx.drawImage(img, 0, 0, targetWidth, targetHeight);
-
-      URL.revokeObjectURL(imageUrl);
-
-      const blob = await new Promise((resolve) => {
-        canvas.toBlob(resolve, 'image/jpeg', quality);
-      });
-
-      if (!blob) return file;
-
-      const originalName = String(file.name || 'photo.jpg');
-      const baseName = originalName.replace(/\.[^.]+$/, '') || 'photo';
-      const compressedName = `${baseName}.jpg`;
-
-      return new File([blob], compressedName, {
-        type: 'image/jpeg',
-        lastModified: Date.now()
-      });
-    } catch (error) {
-      console.warn('Truck acceptance image compression failed, uploading original file:', error);
-      return file;
-    }
-  }
-
-  async function uploadPhotos(reportId) {
-    const rows = [];
-
-    for (const [category, file] of photos.entries()) {
-      const uploadFile = await compressTruckAcceptanceImage(file);
-
-      const safeName = String(uploadFile.name || file.name || 'photo.jpg')
-        .toLowerCase()
-        .replace(/[^a-z0-9._-]+/g, '-')
-        .replace(/-+/g, '-')
-        .replace(/^-|-$/g, '') || 'photo.jpg';
-
-      const filePath = `${reportId}/${category}/${Date.now()}-${safeName}`;
-
-      const { error: uploadError } = await supabase
-        .storage
-        .from('truck-acceptance-photos')
-        .upload(filePath, uploadFile, {
-          cacheControl: '3600',
-          contentType: uploadFile.type || 'image/jpeg',
-          upsert: false
-        });
-
-      if (uploadError) {
-        throw uploadError;
-      }
-
-      rows.push({
-        report_id: reportId,
-        category,
-        file_path: filePath,
-        file_name: file.name,
-        mime_type: uploadFile.type || 'image/jpeg',
-        size_bytes: uploadFile.size || file.size || null,
-        uploaded_by: user.id
-      });
-    }
-
-    if (!rows.length) return;
-
-    const { error: insertError } = await supabase
-      .from('truck_acceptance_photos')
-      .insert(rows);
-
-    if (insertError) {
-      throw insertError;
-    }
+  async function submitTruckAcceptance(payload) {
+    const attempt = crypto.randomUUID();
+    const bucket = supabase.storage.from('truck-acceptance-photos');
+    const entries = [...photos].map(([category, file]) => ({ category, file }));
+    const photoRows = await uploadReportPhotos(bucket, entries, (file, category) =>
+      `${attempt}/${category}/${safePhotoName(file)}`
+    );
+    await saveReportWithPhotos(supabase, 'submit_truck_acceptance_report', { p_report: payload }, bucket, photoRows);
   }
 
   function getReportPayload() {
@@ -655,15 +563,7 @@ export async function initVilkikoPriemimas({ supabase, user, profile }) {
     try {
       const payload = getReportPayload();
 
-      const { data, error } = await supabase
-        .from('truck_acceptance_reports')
-        .insert(payload)
-        .select('id')
-        .single();
-
-      if (error) throw error;
-
-      await uploadPhotos(data.id);
+      await submitTruckAcceptance(payload);
 
       alert(tr('truck_acceptance.saved', 'Vilkiko priėmimo įvertinimas išsaugotas'));
 

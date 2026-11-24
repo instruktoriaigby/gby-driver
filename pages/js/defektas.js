@@ -1,3 +1,5 @@
+import { saveReportWithPhotos, uploadReportPhotos } from './report-photos.js';
+
 export async function initDefektas({ supabase, user, profile }) {
   const form = document.getElementById('defectForm');
 
@@ -104,8 +106,6 @@ export async function initDefektas({ supabase, user, profile }) {
         report_incomplete_message: 'Užpildyk visus privalomus laukus:',
         data_load_error_title: 'Nepavyko užkrauti duomenų',
         data_load_error_message: 'Nepavyko užkrauti vilkikų, vairuotojų, vadybininkų arba lokacijų sąrašų. Patikrink Console klaidą.',
-        save_error_title: 'Nepavyko išsaugoti',
-        save_missing_id: 'Defektas sukurtas, bet nepavyko gauti jo ID.',
         submit_error_title: 'Nepavyko pateikti ataskaitos',
         unknown_error: 'Įvyko nežinoma klaida.',
         success_title: 'Ataskaita išsaugota',
@@ -133,10 +133,6 @@ export async function initDefektas({ supabase, user, profile }) {
         photo_close: 'Nuotrauka iš arti',
         photo_document: 'Dokumento nuotrauka',
 
-        unsupported_file_format: 'Failo formatas nepalaikomas: {file}. Naudokite JPG, JPEG, PNG, WEBP arba HEIC. RAW / DNG formato nuotraukos nepalaikomos.',
-        photo_upload_error: 'Nepavyko įkelti nuotraukos: {file}',
-        photo_register_error: 'Nuotraukos įkeltos, bet nepavyko įrašyti jų registro.',
-        no_photos_to_upload: 'Nerasta nuotraukų įkėlimui.'
       },
 
       en: {
@@ -149,8 +145,6 @@ export async function initDefektas({ supabase, user, profile }) {
         report_incomplete_message: 'Fill in all required fields:',
         data_load_error_title: 'Failed to load data',
         data_load_error_message: 'Failed to load truck, driver, manager or location lists. Check Console error.',
-        save_error_title: 'Failed to save',
-        save_missing_id: 'The defect was created, but its ID could not be received.',
         submit_error_title: 'Failed to submit report',
         unknown_error: 'Unknown error occurred.',
         success_title: 'Report saved',
@@ -178,10 +172,6 @@ export async function initDefektas({ supabase, user, profile }) {
         photo_close: 'Close-up photo',
         photo_document: 'Document photo',
 
-        unsupported_file_format: 'Unsupported file format: {file}. Use JPG, JPEG, PNG, WEBP or HEIC. RAW / DNG photos are not supported.',
-        photo_upload_error: 'Failed to upload photo: {file}',
-        photo_register_error: 'Photos were uploaded, but photo register could not be saved.',
-        no_photos_to_upload: 'No photos found for upload.'
       },
 
       ru: {
@@ -194,8 +184,6 @@ export async function initDefektas({ supabase, user, profile }) {
         report_incomplete_message: 'Заполните все обязательные поля:',
         data_load_error_title: 'Не удалось загрузить данные',
         data_load_error_message: 'Не удалось загрузить список тягачей, водителей, менеджеров или локаций. Проверьте ошибку в Console.',
-        save_error_title: 'Не удалось сохранить',
-        save_missing_id: 'Дефект создан, но не удалось получить его ID.',
         submit_error_title: 'Не удалось отправить отчёт',
         unknown_error: 'Произошла неизвестная ошибка.',
         success_title: 'Отчёт сохранён',
@@ -223,10 +211,6 @@ export async function initDefektas({ supabase, user, profile }) {
         photo_close: 'Фото вблизи',
         photo_document: 'Фото документа',
 
-        unsupported_file_format: 'Формат файла не поддерживается: {file}. Используйте JPG, JPEG, PNG, WEBP или HEIC. Фото RAW / DNG не поддерживаются.',
-        photo_upload_error: 'Не удалось загрузить фото: {file}',
-        photo_register_error: 'Фото загружены, но не удалось сохранить их в реестре.',
-        no_photos_to_upload: 'Не найдено фото для загрузки.'
       }
     };
 
@@ -561,190 +545,6 @@ Object.entries(photoExamples).forEach(([category, paths]) => {
 
     return clean || fallback;
   }
-
-  function getFileExtension(fileName, mimeType) {
-    const cleanName = String(fileName || '').trim();
-
-    if (cleanName.includes('.')) {
-      const ext = cleanName.split('.').pop().toLowerCase();
-      if (ext) return ext;
-    }
-
-    if (mimeType === 'image/png') return 'png';
-    if (mimeType === 'image/webp') return 'webp';
-    if (mimeType === 'image/heic') return 'heic';
-    if (mimeType === 'image/heif') return 'heif';
-
-    return 'jpg';
-  }
-
-  function validateFileFormat(file) {
-    const extension = getFileExtension(file.name, file.type);
-    const allowedExtensions = ['jpg', 'jpeg', 'png', 'webp', 'heic', 'heif'];
-
-    if (!allowedExtensions.includes(extension)) {
-      throw new Error(
-        tr(
-          'unsupported_file_format',
-          'Failo formatas nepalaikomas: {file}. Naudokite JPG, JPEG, PNG, WEBP arba HEIC. RAW / DNG formato nuotraukos nepalaikomos.'
-        ).replace('{file}', file.name)
-      );
-    }
-
-    return extension;
-  }
-
-  function getCompressionProfiles(category) {
-  const normalized = normalizeCategory(category);
-
-  if (normalized === 'document') {
-    return [
-      { maxWidth: 1600, maxHeight: 1600, quality: 0.68, maxSize: 1600 * 1024 },
-      { maxWidth: 1400, maxHeight: 1400, quality: 0.58, maxSize: 1600 * 1024 },
-      { maxWidth: 1200, maxHeight: 1200, quality: 0.50, maxSize: 1600 * 1024 }
-    ];
-  }
-
-  return [
-    { maxWidth: 1200, maxHeight: 1200, quality: 0.60, maxSize: 1000 * 1024 },
-    { maxWidth: 1000, maxHeight: 1000, quality: 0.50, maxSize: 1000 * 1024 },
-    { maxWidth: 900, maxHeight: 900, quality: 0.45, maxSize: 1000 * 1024 }
-  ];
-}
-
-  async function compressWithProfile(file, profile) {
-  const imageBitmap = await createImageBitmap(file);
-
-  const originalWidth = imageBitmap.width;
-  const originalHeight = imageBitmap.height;
-
-  if (!originalWidth || !originalHeight) {
-    imageBitmap.close?.();
-    return null;
-  }
-
-  const ratio = Math.min(
-    profile.maxWidth / originalWidth,
-    profile.maxHeight / originalHeight,
-    1
-  );
-
-  const targetWidth = Math.max(1, Math.round(originalWidth * ratio));
-  const targetHeight = Math.max(1, Math.round(originalHeight * ratio));
-
-  const canvas = document.createElement('canvas');
-  canvas.width = targetWidth;
-  canvas.height = targetHeight;
-
-  const ctx = canvas.getContext('2d', { alpha: false });
-
-  if (!ctx) {
-    imageBitmap.close?.();
-    return null;
-  }
-
-  ctx.drawImage(imageBitmap, 0, 0, targetWidth, targetHeight);
-  imageBitmap.close?.();
-
-  const blob = await new Promise(resolve => {
-    canvas.toBlob(resolve, 'image/jpeg', profile.quality);
-  });
-
-  if (!blob) return null;
-
-  return {
-    blob,
-    targetWidth,
-    targetHeight,
-    originalWidth,
-    originalHeight
-  };
-}
-
-  async function compressImageFileForUpload(file, category) {
-  if (!file) return file;
-
-  const extension = validateFileFormat(file);
-  const lowerType = String(file.type || '').toLowerCase();
-
-  if (extension === 'heic' || extension === 'heif' || lowerType.includes('heic') || lowerType.includes('heif')) {
-    console.warn('⚠️ HEIC/HEIF nuotrauka nekompresuojama naršyklėje:', file.name);
-    return file;
-  }
-
-  if (
-    typeof createImageBitmap !== 'function' ||
-    typeof document === 'undefined' ||
-    typeof document.createElement !== 'function'
-  ) {
-    console.warn('⚠️ Naršyklė nepalaiko nuotraukų kompresijos. Įkeliama originali nuotrauka:', file.name);
-    return file;
-  }
-
-  try {
-    const profiles = getCompressionProfiles(category);
-    let bestCompressed = null;
-
-    for (const profile of profiles) {
-      const result = await compressWithProfile(file, profile);
-
-      if (!result?.blob) {
-        continue;
-      }
-
-      const compressedName = String(file.name || 'photo')
-        .replace(/\.[^.]+$/, '') + '.jpg';
-
-      const compressedFile = new File(
-        [result.blob],
-        compressedName,
-        {
-          type: 'image/jpeg',
-          lastModified: Date.now()
-        }
-      );
-
-      bestCompressed = {
-        file: compressedFile,
-        profile,
-        ...result
-      };
-
-      console.log('✅ Kompresijos bandymas:', {
-        category,
-        file: file.name,
-        originalSize: file.size,
-        compressedSize: compressedFile.size,
-        maxSize: profile.maxSize,
-        quality: profile.quality,
-        maxWidth: profile.maxWidth,
-        maxHeight: profile.maxHeight,
-        targetWidth: result.targetWidth,
-        targetHeight: result.targetHeight
-      });
-
-      if (compressedFile.size <= profile.maxSize) {
-        return compressedFile;
-      }
-    }
-
-    if (bestCompressed?.file && bestCompressed.file.size < file.size) {
-      console.warn('⚠️ Foto vis dar didesnė nei tikslas, bet įkeliama geriausia suspausta versija:', {
-        file: file.name,
-        originalSize: file.size,
-        compressedSize: bestCompressed.file.size
-      });
-
-      return bestCompressed.file;
-    }
-
-    console.warn('⚠️ Kompresija nesumažino failo, įkeliama originali:', file.name);
-    return file;
-  } catch (error) {
-    console.warn('⚠️ Nepavyko suspausti nuotraukos, įkeliama originali:', file.name, error);
-    return file;
-  }
-}
 
   function getDateTimeParts() {
     const now = new Date();
@@ -1270,84 +1070,20 @@ Object.entries(photoExamples).forEach(([category, paths]) => {
     return true;
   }
 
-  async function uploadDefectPhotos(defectId, formData) {
-    const photoRows = [];
-    const usedFileNames = new Map();
-
-    const { date, time } = getDateTimeParts();
-
-    const truckNumber = getSafePart(
-      getValue(formData, ['truck', 'truck_number', 'truckNumber']),
-      'no_truck'
+  async function submitDefect(row, formData) {
+    const categories = isTruckMode ? ['far', 'close', 'document'] : ['vin', 'far', 'close', 'document'];
+    const entries = categories.flatMap(category =>
+      getFilesForCategory(category).map(({ file }) => ({ category, file }))
     );
-
-    const categories = isTruckMode
-      ? ['far', 'close', 'document']
-      : ['vin', 'far', 'close', 'document'];
-
-    for (const category of categories) {
-      const selectedFiles = getFilesForCategory(category);
-
-      for (let index = 0; index < selectedFiles.length; index++) {
-        const item = selectedFiles[index];
-        const originalFile = item.file;
-
-        validateFileFormat(originalFile);
-
-        const file = await compressImageFileForUpload(originalFile, category);
-        const extension = validateFileFormat(file);
-
-        const key = `${category}.${extension}`;
-        const currentCount = usedFileNames.get(key) || 0;
-        const nextCount = currentCount + 1;
-
-        usedFileNames.set(key, nextCount);
-
-        const suffix = nextCount > 1 ? `_${nextCount}` : '';
-        const filePath = `${date}_${time}_${truckNumber}_${category}${suffix}.${extension}`;
-
-        const { error: uploadError } = await supabase.storage
-          .from(PHOTO_BUCKET)
-          .upload(filePath, file, {
-            cacheControl: '3600',
-            upsert: false,
-            contentType: file.type || 'application/octet-stream'
-          });
-
-        if (uploadError) {
-          console.error('❌ Nuotraukos įkėlimo klaida:', uploadError);
-          throw new Error(
-            tr('photo_upload_error', 'Nepavyko įkelti nuotraukos: {file}')
-              .replace('{file}', originalFile.name)
-          );
-        }
-
-        photoRows.push({
-          defect_id: defectId,
-          category,
-          file_path: filePath,
-          file_name: file.name,
-          mime_type: file.type || null,
-          size_bytes: file.size || null,
-          uploaded_by: user?.id || null
-        });
-      }
-    }
-
-    if (!photoRows.length) {
-      throw new Error(tr('no_photos_to_upload', 'Nerasta nuotraukų įkėlimui.'));
-    }
-
-    const { error: photosError } = await supabase
-      .from('defect_photos')
-      .insert(photoRows);
-
-    if (photosError) {
-      console.error('❌ Nuotraukų registro klaida:', photosError);
-      throw new Error(tr('photo_register_error', 'Nuotraukos įkeltos, bet nepavyko įrašyti jų registro.'));
-    }
-
-    return photoRows;
+    const { date, time } = getDateTimeParts();
+    const truckNumber = getSafePart(getValue(formData, ['truck', 'truck_number', 'truckNumber']), 'no_truck');
+    const attempt = crypto.randomUUID();
+    const bucket = supabase.storage.from(PHOTO_BUCKET);
+    const photos = await uploadReportPhotos(bucket, entries, (file, category, index) => {
+      const extension = { 'image/png': 'png', 'image/webp': 'webp' }[file.type] || 'jpg';
+      return `${date}_${time}_${truckNumber}_${category}_${attempt}_${index + 1}.${extension}`;
+    });
+    await saveReportWithPhotos(supabase, 'submit_defect_report', { p_report: row }, bucket, photos);
   }
 
   applyTransportModeVisibility();
@@ -1477,35 +1213,7 @@ Object.entries(photoExamples).forEach(([category, paths]) => {
           ])
       };
 
-      const { data: defect, error } = await supabase
-        .from('defects')
-        .insert(row)
-        .select('id')
-        .single();
-
-      if (error) {
-        console.error('❌ Defekto išsaugojimo klaida:', error);
-
-        showModal({
-          type: 'error',
-          title: tr('save_error_title', 'Nepavyko išsaugoti'),
-          message: error.message
-        });
-
-        return;
-      }
-
-      if (!defect?.id) {
-        showModal({
-          type: 'error',
-          title: tr('save_error_title', 'Nepavyko išsaugoti'),
-          message: tr('save_missing_id', 'Defektas sukurtas, bet nepavyko gauti jo ID.')
-        });
-
-        return;
-      }
-
-      await uploadDefectPhotos(defect.id, formData);
+      await submitDefect(row, formData);
 
       showModal({
         type: 'success',
