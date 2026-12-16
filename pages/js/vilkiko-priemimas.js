@@ -1,9 +1,11 @@
 import { t } from '../../i18n.js';
 import { isReportPhoto, safePhotoName, saveReportWithPhotos, uploadReportPhotos } from './report-photos.js';
+import { initTruckAcceptanceHistory } from './truck-acceptance-history.js';
 
 export async function initVilkikoPriemimas({ supabase, user, profile }) {
   const role = profile?.role || 'driver';
-  const allowedRoles = ['admin', 'instructor', 'master_driver'];
+  const canSubmit = ['admin', 'instructor', 'master_driver'].includes(role);
+  const canReadHistory = canSubmit || ['truck_instructor', 'truck_master_driver'].includes(role);
 
   function tr(key, fallback) {
     const value = t(key);
@@ -11,7 +13,7 @@ export async function initVilkikoPriemimas({ supabase, user, profile }) {
     return value;
   }
 
-  if (!allowedRoles.includes(role)) {
+  if (!canReadHistory || profile?.is_active === false) {
     alert(tr('truck_acceptance.no_permission', 'Neturite teisės naudoti šio puslapio'));
     window.navigateTo('dashboard');
     return;
@@ -19,6 +21,14 @@ export async function initVilkikoPriemimas({ supabase, user, profile }) {
 
   const form = document.getElementById('truckAcceptanceForm');
   if (!form) return;
+  const mode = profile?.effective_transport_mode || profile?.transport_mode
+    || (role.startsWith('truck_') ? 'truck' : 'car_transporter');
+  const refreshHistory = initTruckAcceptanceHistory({ supabase, mode, tr });
+  if (!canSubmit) {
+    for (const node of [form, document.getElementById('truckAcceptanceFormTitle'),
+      document.getElementById('truckAcceptanceFormSubtitle')]) node.hidden = true;
+    return;
+  }
 
   const today = new Date().toISOString().slice(0, 10);
   const reportDateInput = document.getElementById('reportDate');
@@ -461,6 +471,11 @@ export async function initVilkikoPriemimas({ supabase, user, profile }) {
         background: rgb(22 163 74);
         border-color: rgb(22 163 74);
       }
+
+      [data-choice-group] .choice-btn.active:is([data-value="Blokas"], [data-value="Įspėjimas"]) {
+        background: rgb(185 28 28);
+        border-color: rgb(239 68 68);
+      }
     `;
 
     document.head.appendChild(style);
@@ -564,6 +579,7 @@ export async function initVilkikoPriemimas({ supabase, user, profile }) {
       const payload = getReportPayload();
 
       await submitTruckAcceptance(payload);
+      refreshHistory();
 
       alert(tr('truck_acceptance.saved', 'Vilkiko priėmimo įvertinimas išsaugotas'));
 

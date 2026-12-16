@@ -1,5 +1,37 @@
 
 import { t } from '../../i18n.js';
+import { initJourneyApprovalContacts } from './journey-approval-contacts.js';
+
+function initStaffAccountForm(supabase) {
+  const panel = document.getElementById('staffAccountPanel');
+  if (!panel) return;
+  const form = panel.querySelector('form');
+  const fields = form.querySelector('fieldset');
+  const status = form.querySelector('[role="status"]');
+  const errors = ['forbidden', 'invalid', 'invalidDate', 'exists'];
+  panel.hidden = false;
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    if (fields.disabled || !form.reportValidity()) return;
+    const body = Object.fromEntries(new FormData(form));
+    fields.disabled = true;
+    status.textContent = t('staffAccounts.creating');
+    try {
+      const { data, error } = await supabase.functions.invoke('create-staff-account', { body });
+      if (!error && data?.code === 'created') {
+        form.reset();
+        status.textContent = t('staffAccounts.created');
+      } else {
+        const detail = await error?.context?.json?.().catch(() => null);
+        status.textContent = t('staffAccounts.' + (errors.includes(detail?.code) ? detail.code : 'failed'));
+      }
+    } catch {
+      status.textContent = t('staffAccounts.failed');
+    } finally {
+      fields.disabled = false;
+    }
+  });
+}
 
 export async function initNustatymai({ supabase, user, profile }) {
   const currentUser = user;
@@ -43,6 +75,10 @@ export async function initNustatymai({ supabase, user, profile }) {
   const dashboardPanel = document.getElementById('dashboardPanel');
 
   if (!typeSelect || !instrList || !langSelect) return;
+  if (isAdmin) {
+    initJourneyApprovalContacts(supabase, transportMode);
+    initStaffAccountForm(supabase);
+  }
 
   if (!canManageInstructions) {
     instructionFormPanel?.classList.add('hidden');
@@ -399,6 +435,7 @@ export async function initNustatymai({ supabase, user, profile }) {
   // ==========================================================
 
   let managers = [];
+  let managerAccounts = null;
   let selectedManagerPark = 'car_transporter';
 
   const managerParks = [
@@ -436,14 +473,13 @@ export async function initNustatymai({ supabase, user, profile }) {
   }
 
   async function loadManagers() {
-    const { data, error } = await supabase
-      .from('managers')
-      .select('id, full_name, is_active, transport_mode')
-      .order('full_name', { ascending: true });
-
-    if (error) throw error;
-
-    managers = data || [];
+    const [directory, accounts] = await Promise.all([
+      supabase.from('managers').select('id, full_name, is_active, transport_mode, email').order('full_name', { ascending: true }),
+      supabase.rpc('journey_manager_accounts')
+    ]);
+    if (directory.error) throw directory.error;
+    managers = directory.data || [];
+    managerAccounts = accounts.error ? null : new Map((accounts.data || []).map(row => [row.manager_id, row.email]));
   }
 
   function renderManagersPanel() {
@@ -493,6 +529,28 @@ export async function initNustatymai({ supabase, user, profile }) {
               ${isActive ? 'Paslėpti' : 'Aktyvuoti'}
             </button>
           </div>
+          <form class="manager-notification mt-3" data-id="${escapeHtml(manager.id)}">
+            <label class="block text-sm mb-1">
+              ${escapeHtml(t('trip.cashManager.email'))}
+              <input type="email" name="email" value="${escapeHtml(manager.email)}"
+                class="mt-1 w-full bg-slate-700 rounded-lg p-2">
+            </label>
+            <button type="submit" class="bg-slate-700 rounded-lg px-3 py-2">${escapeHtml(t('trip.cashManager.saveEmail'))}</button>
+            <p role="status" class="text-sm mt-1"></p>
+          </form>
+          ${managerAccounts ? `
+            <form class="manager-account mt-3" data-id="${escapeHtml(manager.id)}">
+              <label class="block text-sm mb-1">
+                ${escapeHtml(t('trip.approval.managerEmail'))}
+                <input type="email" name="email" value="${escapeHtml(managerAccounts.get(String(manager.id)))}"
+                  class="mt-1 w-full bg-slate-700 rounded-lg p-2">
+              </label>
+              <button type="submit" class="bg-slate-700 rounded-lg px-3 py-2">
+                ${escapeHtml(t('trip.approval.saveAccount'))}
+              </button>
+              <p role="status" class="text-sm mt-1"></p>
+            </form>
+          ` : ''}
         </div>
       `;
     }
@@ -575,6 +633,52 @@ export async function initNustatymai({ supabase, user, profile }) {
           addManager();
         }
       });
+
+    panel.querySelectorAll('.manager-notification').forEach(form => {
+      form.addEventListener('submit', async event => {
+        event.preventDefault();
+        const email = form.elements.email.value.trim() || null;
+        const button = form.querySelector('button');
+        const status = form.querySelector('[role="status"]');
+        button.disabled = true;
+        status.textContent = '';
+        try {
+          const { error } = await supabase.from('managers').update({ email }).eq('id', form.dataset.id).select('id').single();
+          if (error) throw error;
+          const manager = managers.find(row => String(row.id) === form.dataset.id);
+          if (manager) manager.email = email;
+          status.textContent = t('trip.cashManager.emailSaved');
+        } catch {
+          status.textContent = t('trip.cashManager.emailError');
+        } finally {
+          button.disabled = false;
+        }
+      });
+    });
+
+    panel.querySelectorAll('.manager-account').forEach(form => {
+      form.addEventListener('submit', async event => {
+        event.preventDefault();
+        const email = form.elements.email.value.trim();
+        const button = form.querySelector('button');
+        const status = form.querySelector('[role="status"]');
+        button.disabled = true;
+        status.textContent = '';
+        try {
+          const { error } = await supabase.rpc('journey_set_manager_account', {
+            p_manager_id: form.dataset.id, p_email: email
+          });
+          if (error) throw error;
+          managerAccounts.set(form.dataset.id, email);
+          status.textContent = t(email ? 'trip.approval.accountSaved' : 'trip.approval.accountRemoved');
+        } catch (error) {
+          status.textContent = t(error.message === 'journey_manager_account_missing'
+            ? 'trip.approval.accountMissing' : 'trip.approval.accountError');
+        } finally {
+          button.disabled = false;
+        }
+      });
+    });
 
     panel.querySelectorAll('.manager-park').forEach(select => {
       select.addEventListener('change', async event => {

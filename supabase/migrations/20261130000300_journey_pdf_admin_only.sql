@@ -1,0 +1,47 @@
+begin;
+
+create or replace function public.journey_report_rows(p_kind text, p_closed_from date, p_closed_to date)
+returns table (journey jsonb, fuel_purchased numeric, cutoff_at timestamptz)
+language plpgsql stable security definer set search_path = ''
+as $$
+declare
+  v_from timestamptz;
+  v_until timestamptz;
+begin
+  if not public.journey_is_admin() then
+    raise exception 'journey_forbidden' using errcode = '42501';
+  end if;
+  if p_kind is null or p_kind not in ('completed', 'interim') then
+    raise exception 'journey_invalid_report';
+  end if;
+  if p_kind = 'completed' then
+    if not isfinite(p_closed_from) or not isfinite(p_closed_to) or p_closed_from > p_closed_to then
+      raise exception 'journey_invalid_report_dates';
+    end if;
+    v_from := p_closed_from::timestamp at time zone 'Europe/Vilnius';
+    v_until := (p_closed_to + 1)::timestamp at time zone 'Europe/Vilnius';
+  end if;
+
+  return query
+    select to_jsonb(j), coalesce(f.total, 0), snapshot.cutoff
+    from public.journey_sheets j
+    cross join lateral (
+      select coalesce(j.ended_at, (j.report_progress->>'measured_at')::timestamptz, statement_timestamp()) as cutoff
+    ) snapshot
+    cross join lateral (
+      select sum(e.quantity_liters) as total
+      from public.journey_expenses e
+      where e.journey_id = j.id and e.expense_type = 'fuel' and e.recorded_at <= snapshot.cutoff
+    ) f
+    where (
+      (p_kind = 'completed' and j.ended_at is not null
+        and (v_from is null or j.ended_at >= v_from)
+        and (v_until is null or j.ended_at < v_until))
+      or (p_kind = 'interim' and j.ended_at is null)
+    )
+    order by case when p_kind = 'completed' then j.ended_at else j.started_at end desc, j.id desc;
+end;
+$$;
+
+notify pgrst, 'reload schema';
+commit;

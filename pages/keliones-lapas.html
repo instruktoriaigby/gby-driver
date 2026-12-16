@@ -1,0 +1,913 @@
+<section id="journeyPage" class="page max-w-7xl mx-auto space-y-5">
+  <h1 class="text-3xl font-semibold" data-i18n="trip.title">Kelionės lapas</h1>
+
+  <details id="journeyDriverRating" class="journey-card space-y-3" data-journey-tone="rating" hidden>
+    <summary class="cursor-pointer text-xl font-semibold">
+      <span data-rating-staff-title data-i18n="trip.rating.title">Vairuotojų reitingas</span>
+      <span data-rating-personal-title data-i18n="trip.rating.personalTitle" hidden>Mano vertinimas</span>
+    </summary>
+    <form class="flex flex-wrap items-end gap-3" data-rating-filters>
+      <label class="journey-field">
+        <span data-i18n="trip.rating.month">Mėnuo</span>
+        <input name="month" type="month" min="2000-01" max="2099-12" required>
+      </label>
+      <label class="journey-field" data-rating-fleet-choice>
+        <span data-i18n="trip.fleet">Parkas</span>
+        <select name="fleet">
+          <option value="car_transporter" data-i18n="trip.fleetNames.car_transporter">Autovežių parkas</option>
+          <option value="truck" data-i18n="trip.fleetNames.truck">Vilkikų parkas</option>
+        </select>
+      </label>
+      <div class="journey-field" data-rating-registered-fleet hidden>
+        <span data-i18n="trip.fleet">Parkas</span>
+        <span class="py-2 font-semibold" data-rating-registered-fleet-name></span>
+      </div>
+      <label class="journey-field" data-rating-driver-search hidden>
+        <span data-i18n="trip.rating.driverSearch">Vardas arba pavardė</span>
+        <input name="driver_search" type="search" maxlength="150" autocomplete="off">
+      </label>
+      <button class="journey-primary" type="submit" data-i18n="trip.rating.show">Rodyti</button>
+    </form>
+    <details class="space-y-2" data-rating-import hidden>
+      <summary class="cursor-pointer font-semibold" data-i18n="trip.rating.importTitle">Importuoti užsakymus</summary>
+      <form class="flex flex-wrap items-end gap-3">
+        <label class="journey-field">
+          <span data-i18n="trip.rating.file">Užsakymų ataskaita (.csv)</span>
+          <input type="file" name="file" accept=".csv,text/csv" required>
+        </label>
+        <button class="journey-secondary" type="submit" data-i18n="trip.incidentImport.preview">Peržiūrėti</button>
+        <button class="journey-primary" type="button" data-rating-apply data-i18n="trip.incidentImport.apply" disabled>Importuoti</button>
+      </form>
+      <p role="status" data-rating-import-status></p>
+    </details>
+    <p role="status" data-rating-status></p>
+    <dl class="grid grid-cols-2 gap-3 text-sm sm:grid-cols-3 lg:grid-cols-5" data-rating-personal-details hidden></dl>
+    <p class="font-semibold" data-rating-winner hidden></p>
+    <p class="text-sm" data-rating-method data-i18n="trip.rating.method">Kiekvienas reisas vertinamas atskirai ir visas įskaitomas į uždarymo mėnesį. Mėnesio balas yra to mėnesio reisų balų vidurkis. Užsakymai priskiriami pagal vilkiko numerį ir pakrovimo datą. Dviejų vairuotojų reise kiekvienam įskaitomi kilometrai, padalyti iš 1,7. Reiso balą sudaro 25 % atstumo balo, 50 % ekobalo ir 25 % užsakymų balo. Atstumas ir užsakymai per dieną lyginami su parko reisų 10-uoju ir 90-uoju procentiliais. Už kiekvieną įvykį atimami 5 reiso balai.</p>
+    <div data-rating-results hidden>
+      <details class="text-sm" data-rating-benchmarks hidden>
+        <summary class="cursor-pointer" data-i18n="trip.rating.benchmarks">Pasirinkto parko ir mėnesio balų ribos</summary>
+        <div class="overflow-x-auto">
+          <table class="text-left">
+            <thead>
+              <tr>
+                <th scope="col" class="p-2" data-i18n="trip.rating.metric">Rodiklis</th>
+                <th scope="col" class="p-2" data-i18n="trip.rating.p10">10-asis procentilis</th>
+                <th scope="col" class="p-2" data-i18n="trip.rating.p90">90-asis procentilis</th>
+              </tr>
+            </thead>
+            <tbody data-rating-benchmark-rows></tbody>
+          </table>
+        </div>
+      </details>
+      <div class="overflow-x-auto">
+        <table class="w-full text-left text-sm">
+          <thead>
+            <tr>
+              <th scope="col" class="p-3" data-i18n="trip.rating.place">Vieta</th>
+              <th scope="col" class="p-3" data-i18n="trip.driver">Vairuotojas</th>
+              <th scope="col" class="p-3" data-i18n="trip.rating.score">Balas</th>
+              <th scope="col" class="p-3" data-i18n="trip.rating.distance">Atstumas (km)</th>
+              <th scope="col" class="p-3" data-i18n="trip.rating.distancePerDay">Km per dieną</th>
+              <th scope="col" class="p-3" data-i18n="trip.rating.distanceScore">Atstumo balas</th>
+              <th scope="col" class="p-3" data-i18n="trip.reports.eco">Ekobalas</th>
+              <th scope="col" class="p-3" data-i18n="trip.rating.ordersPerDay">Užsakymai per dieną</th>
+              <th scope="col" class="p-3" data-i18n="trip.rating.orderScore">Užsakymų balas</th>
+              <th scope="col" class="p-3" data-i18n="trip.rating.coverage">Užsakymų duomenų apimtis</th>
+              <th scope="col" class="p-3" data-i18n="trip.rating.cargoDamage">Krovinio apgadinimai</th>
+              <th scope="col" class="p-3" data-i18n="trip.rating.trafficAccidents">Eismo įvykiai</th>
+              <th scope="col" class="p-3" data-i18n="trip.rating.incidentScore">Palyginamasis įvykių balas</th>
+              <th scope="col" class="p-3" data-i18n="trip.rating.trips">Reisai</th>
+            </tr>
+          </thead>
+          <tbody data-rating-rows></tbody>
+        </table>
+      </div>
+      <div class="flex flex-wrap items-center gap-3">
+        <button type="button" class="journey-secondary" data-rating-prev data-i18n="trip.list.previous">Ankstesnis</button>
+        <span data-rating-page></span>
+        <button type="button" class="journey-secondary" data-rating-next data-i18n="trip.list.next">Kitas</button>
+      </div>
+    </div>
+  </details>
+
+  <details id="journeyIncidentImport" class="journey-card space-y-3" data-journey-tone="incident" hidden>
+    <summary class="cursor-pointer text-xl font-semibold" data-i18n="trip.incidentImport.title">Importuoti įvykius</summary>
+    <form class="flex flex-wrap items-end gap-3">
+      <label class="journey-field">
+        <span data-i18n="trip.incidentImport.kind">Įvykių rūšis</span>
+        <select name="kind">
+          <option value="traffic_accident" data-i18n="trip.summaryFields.trafficAccidents">Eismo įvykiai</option>
+          <option value="cargo_damage" data-i18n="trip.summaryFields.cargoDefects">Krovinio defektai</option>
+          <option value="toyota_audit" data-i18n="trip.toyotaAudits.title">„Toyota“ auditai</option>
+        </select>
+      </label>
+      <label class="journey-field">
+        <span data-i18n="trip.incidentImport.file">Failas (.xls, .xlsx, .xlsm, .csv)</span>
+        <input name="file" type="file" accept=".xls,.xlsx,.xlsm,.csv" required>
+      </label>
+      <label class="journey-field">
+        <span data-i18n="trip.incidentImport.from">Įvykio data nuo</span>
+        <input name="from" type="date">
+      </label>
+      <label class="journey-field">
+        <span data-i18n="trip.incidentImport.to">Įvykio data iki</span>
+        <input name="to" type="date">
+      </label>
+      <button class="journey-secondary" type="submit" data-i18n="trip.incidentImport.preview">Peržiūrėti</button>
+      <button class="journey-primary" type="button" data-import-apply data-i18n="trip.incidentImport.apply" disabled>Importuoti</button>
+    </form>
+    <p role="status" data-import-status></p>
+    <div data-import-alerts role="status" class="space-y-1" hidden></div>
+    <button class="journey-secondary" type="button" data-import-results hidden data-i18n="trip.incidentImport.results">Atsisiųsti importo patikrą (CSV)</button>
+  </details>
+
+  <details id="journeyClaimPanel" class="journey-card space-y-3" data-journey-tone="incident" hidden>
+    <summary class="cursor-pointer text-xl font-semibold">
+      <span data-i18n="trip.claims.title">Pretenzijos</span>
+      <span id="journeyPendingAccidentFineBadge" class="ml-2 text-sm text-amber-300" aria-live="polite" hidden></span>
+    </summary>
+    <form class="flex flex-wrap items-end gap-3" data-claim-filters>
+      <label class="journey-field">
+        <span data-i18n="trip.claims.from">Pretenzijos data nuo</span>
+        <input name="from" type="date">
+      </label>
+      <label class="journey-field">
+        <span data-i18n="trip.claims.to">Pretenzijos data iki</span>
+        <input name="to" type="date">
+      </label>
+      <label class="journey-field">
+        <span data-i18n="trip.claims.reportStatus">Reiso ataskaitos būsena</span>
+        <select name="status">
+          <option value="" data-i18n="trip.reportCrew.all">Visi</option>
+          <option value="active" data-i18n="trip.reportApproval.active">Neuždaryta</option>
+          <option value="unapproved" data-i18n="trip.reportApproval.unapproved">Nepatvirtinta</option>
+          <option value="approved" data-i18n="trip.reportApproval.approved">Patvirtinta</option>
+        </select>
+      </label>
+      <label class="journey-field">
+        <span data-i18n="trip.driver">Vairuotojas</span>
+        <input name="driver" type="search" maxlength="120">
+      </label>
+      <label class="journey-field">
+        <span data-i18n="trip.truck">Vilkiko numeris</span>
+        <input name="truck" type="search" maxlength="20">
+      </label>
+      <label class="journey-field">
+        <span data-i18n="trip.claims.reason">Už ką</span>
+        <input name="reason" type="search" maxlength="250">
+      </label>
+      <label class="journey-field">
+        <span data-i18n="trip.claims.fineDecision">Sprendimas dėl baudos</span>
+        <select name="fineDecision">
+          <option value="" data-i18n="trip.reportCrew.all">Visi</option>
+          <option value="pending" data-i18n="trip.claims.fine.pending">Laukia sprendimo</option>
+          <option value="approved" data-i18n="trip.claims.fine.approved">Bauda patvirtinta</option>
+          <option value="rejected" data-i18n="trip.claims.fine.rejected">Bauda atmesta</option>
+          <option value="no_fine" data-i18n="trip.claims.fine.no_fine">Bauda neskirta</option>
+        </select>
+      </label>
+      <button class="journey-primary" type="submit" data-i18n="trip.claims.view">Rodyti pretenzijas</button>
+      <button class="journey-secondary" type="submit" data-claim-export data-i18n="trip.claims.report">Generuoti CSV ataskaitą</button>
+    </form>
+    <p role="status" data-claim-report-status></p>
+    <div data-claim-report-results class="overflow-x-auto" hidden>
+      <table class="w-full text-left text-sm">
+        <thead class="bg-slate-950">
+          <tr>
+            <th scope="col" class="p-3" data-i18n="trip.claims.date">Pretenzijos data</th>
+            <th scope="col" class="p-3" data-i18n="trip.driver">Vairuotojas</th>
+            <th scope="col" class="p-3" data-i18n="trip.truck">Vilkiko numeris</th>
+            <th scope="col" class="p-3" data-i18n="trip.claims.reportStatus">Reiso ataskaitos būsena</th>
+            <th scope="col" class="p-3" data-i18n="trip.claims.reason">Už ką</th>
+            <th scope="col" class="p-3 text-right" data-i18n="trip.claims.amount">Suma (EUR)</th>
+            <th scope="col" class="p-3" data-i18n="trip.claims.fineDecision">Sprendimas dėl baudos</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-700" data-claim-report-rows></tbody>
+      </table>
+      <div class="mt-3 flex items-center justify-between gap-3">
+        <button type="button" class="journey-secondary" data-claim-prev data-i18n="trip.list.previous">Ankstesnis</button>
+        <span data-claim-page></span>
+        <button type="button" class="journey-secondary" data-claim-next data-i18n="trip.list.next">Kitas</button>
+      </div>
+    </div>
+  </details>
+
+  <details id="journeyHistoryLabel" class="journey-card space-y-3" data-journey-tone="trip" aria-labelledby="journeyHistoryHeading" hidden>
+    <summary id="journeyHistoryHeading" class="cursor-pointer text-xl font-semibold" data-i18n="trip.history">Reisai</summary>
+    <div class="flex flex-wrap items-end gap-3">
+      <label id="journeySearchLabel" class="journey-field">
+        <span data-i18n="trip.admin.search">Ieškoti pagal vilkiko numerį arba vairuotoją</span>
+        <input id="journeySearch" type="search">
+      </label>
+      <label class="journey-field">
+        <span data-i18n="trip.list.status">Būsena</span>
+        <select id="journeyHistoryFilter">
+          <option value="all" data-i18n="trip.reportCrew.all">Visi</option>
+          <option value="active" data-i18n="trip.reportApproval.openFilter">Neuždaryti</option>
+          <option value="closed" data-i18n="trip.reportCrew.closed">Uždaryti</option>
+        </select>
+      </label>
+      <label class="journey-field">
+        <span data-i18n="trip.list.reportApproval">Reiso patvirtinimas</span>
+        <select id="journeyHistoryApprovalFilter">
+          <option value="all" data-i18n="trip.reportCrew.all">Visi</option>
+          <option value="approved" data-i18n="trip.list.approvedJourneys">Patvirtinti reisai</option>
+          <option value="unapproved" data-i18n="trip.list.unapprovedJourneys">Nepatvirtinti reisai</option>
+        </select>
+      </label>
+      <label class="journey-field">
+        <span data-i18n="trip.reports.closedFrom">Uždaryta nuo</span>
+        <input id="journeyClosedFrom" type="date">
+      </label>
+      <label class="journey-field">
+        <span data-i18n="trip.reports.closedTo">Uždaryta iki</span>
+        <input id="journeyClosedTo" type="date">
+      </label>
+      <div id="journeyManageReports" hidden>
+        <button id="journeyCreateReport" type="button" class="journey-primary" data-i18n="trip.reportCrew.create">Sukurti reiso ataskaitą</button>
+      </div>
+      <button id="journeyNewTrip" type="button" class="journey-secondary" data-i18n="trip.startTitle" hidden>Naujas reisas</button>
+    </div>
+    <div class="flex flex-wrap items-center gap-2">
+      <label id="journeySelectVisibleLabel" class="flex items-center gap-2 text-sm" hidden>
+        <input id="journeySelectVisible" type="checkbox">
+        <span data-i18n="trip.list.selectFiltered">Pažymėti visus išfiltruotus reisus</span>
+      </label>
+      <button id="journeyPrintSelected" type="button" class="journey-primary" data-i18n="trip.reports.printSelected" disabled hidden>Pasirinktų reisų PDF</button>
+      <button id="journeyExportCsv" type="button" class="journey-secondary" data-i18n="trip.list.csv" disabled hidden>Eksportuoti reisus (CSV)</button>
+      <button id="journeyAccountingPdf" type="button" class="journey-secondary" data-i18n="trip.accounting.pdf" disabled hidden>PDF buhalterijai</button>
+      <button id="journeyAccountingCsv" type="button" class="journey-secondary" data-i18n="trip.accounting.csv" disabled hidden>CSV buhalterijai</button>
+      <button id="journeyPayrollCreate" type="button" class="journey-secondary" disabled hidden></button>
+      <a id="journeyPayrollHistory" class="journey-secondary" hidden>Ataskaitų paketai
+        <span id="journeyPayrollReady" class="text-amber-300" hidden></span>
+      </a>
+    </div>
+    <dialog id="journeyPayrollSetup" class="w-[calc(100%-2rem)] max-w-lg rounded-xl border border-slate-700 bg-slate-900 p-5 text-white backdrop:bg-black/70">
+      <form class="grid gap-3">
+        <h2 class="text-lg font-semibold">Ataskaitų paketas</h2>
+        <label id="journeyPayrollFleetLabel" hidden>Paketo parkas
+          <select id="journeyPayrollFleet" class="mt-1 block w-full rounded-lg border border-slate-600 bg-slate-800 p-2"></select>
+        </label>
+        <p id="journeyPayrollSetupStatus" role="status" class="text-sm"></p>
+        <div class="flex flex-wrap justify-end gap-2">
+          <button id="journeyPayrollCancel" type="button" class="journey-secondary">Atšaukti</button>
+          <button type="submit" class="journey-primary">Sukurti paketą</button>
+        </div>
+      </form>
+    </dialog>
+    <p id="journeyReportStatus" role="status" class="text-sm text-slate-300"></p>
+    <div class="overflow-x-auto" tabindex="0" role="region" aria-labelledby="journeyHistoryHeading">
+      <table id="journeyHistory" class="w-full border-separate border-spacing-0 text-left text-sm">
+        <thead id="journeyHistoryHead"></thead>
+        <tbody id="journeyHistoryBody"></tbody>
+      </table>
+    </div>
+    <div class="flex flex-wrap items-center gap-2">
+      <button id="journeyHistoryPrev" type="button" class="journey-secondary" data-i18n="trip.list.previous" disabled>Ankstesnis</button>
+      <p id="journeyHistoryCount" class="text-sm text-slate-300" aria-live="polite"></p>
+      <button id="journeyHistoryNext" type="button" class="journey-secondary" data-i18n="trip.list.next" disabled>Kitas</button>
+    </div>
+  </details>
+
+  <dialog id="journeyExportDialog" aria-labelledby="journeyExportHeading" class="m-auto w-[calc(100%-2rem)] max-w-2xl rounded-xl border border-slate-700 bg-slate-900 p-5 text-white backdrop:bg-black/70">
+    <form id="journeyExportForm" class="space-y-4">
+      <h2 id="journeyExportHeading" class="text-xl font-semibold" data-i18n="trip.list.exportFields">Ataskaitos laukai</h2>
+      <div class="flex flex-wrap gap-2">
+        <button id="journeyExportSelectAll" type="button" class="journey-secondary" data-i18n="trip.list.exportSelectAll">Pažymėti visus</button>
+        <button id="journeyExportClear" type="button" class="journey-secondary" data-i18n="trip.list.exportClear">Nuimti pažymėjimus</button>
+      </div>
+      <div id="journeyExportOptions" class="grid max-h-[50vh] gap-2 overflow-y-auto sm:grid-cols-2" role="group" aria-labelledby="journeyExportHeading"></div>
+      <div class="flex flex-wrap justify-end gap-2">
+        <button id="journeyExportCancel" type="button" class="journey-secondary" data-i18n="trip.approval.cancelEdit">Atšaukti</button>
+        <button id="journeyExportConfirm" type="submit" class="journey-primary" data-i18n="trip.list.exportConfirm">Eksportuoti</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="journeyShortcuts" class="flex flex-wrap gap-2" hidden>
+    <button id="journeyGoToExpenses" type="button" class="journey-secondary" data-journey-tone="money" aria-controls="journeyExpenses" data-i18n="trip.expenses">Išlaidos</button>
+    <button id="journeyGoToFinish" type="button" class="journey-secondary" data-journey-tone="finish" aria-controls="journeyFinish" aria-describedby="journeyFinishUnavailable" data-i18n="trip.finishTitle" hidden>Reiso pabaiga</button>
+    <p id="journeyFinishUnavailable" class="w-full text-sm text-amber-300" role="status" hidden></p>
+  </div>
+
+  <section id="journeySummary" class="journey-card space-y-3" data-journey-tone="trip" hidden>
+    <h2 tabindex="-1" class="text-xl font-semibold" data-i18n="trip.summary">Reiso suvestinė</h2>
+    <dl class="grid gap-3 sm:grid-cols-3">
+      <div class="rounded-xl bg-slate-900 p-4">
+        <dt class="text-sm text-slate-300" data-i18n="trip.summaryFields.workDays">Darbo dienų kiekis</dt>
+        <dd id="journeyWorkDays" class="mt-1 text-xl font-semibold"></dd>
+      </div>
+      <div class="rounded-xl bg-slate-900 p-4">
+        <dt class="text-sm text-slate-300" data-i18n="trip.summaryFields.distance">Nuvažiuotų kilometrų kiekis</dt>
+        <dd id="journeySummaryDistance" class="mt-1 text-xl font-semibold"></dd>
+      </div>
+      <div class="rounded-xl bg-slate-900 p-4">
+        <dt class="text-sm text-slate-300" data-i18n="trip.reports.eco">Ekobalas</dt>
+        <dd id="journeySummaryEco" class="mt-1 text-xl font-semibold"></dd>
+      </div>
+      <div class="rounded-xl bg-slate-900 p-4">
+        <dt class="text-sm text-slate-300" data-i18n="trip.summaryFields.fuelThefts">Kuro vagystės</dt>
+        <dd id="journeyFuelThefts" class="mt-1 text-xl font-semibold"></dd>
+        <dd id="journeyFuelStolenSummary" class="mt-1 text-sm text-slate-300" hidden>
+          <span data-i18n="trip.summaryFields.fuelStolenLiters">Pavogta kuro (l)</span> · <span id="journeyFuelStolenValue"></span>
+        </dd>
+      </div>
+      <div class="rounded-xl bg-slate-900 p-4">
+        <dt class="text-sm text-slate-300" data-i18n="trip.summaryFields.trafficAccidents">Eismo įvykiai</dt>
+        <dd id="journeyTrafficAccidents" class="mt-1 text-xl font-semibold"></dd>
+      </div>
+      <div class="rounded-xl bg-slate-900 p-4">
+        <dt class="text-sm text-slate-300" data-i18n="trip.summaryFields.cargoDefects">Krovinio defektai</dt>
+        <dd id="journeyCargoDefects" class="mt-1 text-xl font-semibold"></dd>
+      </div>
+    </dl>
+    <details id="journeyAnnualIncidents" class="rounded-xl border border-slate-700 p-3">
+      <summary class="cursor-pointer">
+        <span id="journeyAnnualIncidentName"></span>
+        <span id="journeyAnnualIncidentLabel" role="status"></span>
+      </summary>
+      <ul id="journeyAnnualIncidentRows" class="mt-2 space-y-2 text-sm"></ul>
+    </details>
+    <button id="journeyEditIncidents" type="button" class="journey-secondary" aria-controls="journeyIncidents" aria-expanded="false"
+      data-i18n="trip.summaryFields.edit" hidden>Redaguoti įvykių skaičių</button>
+    <form id="journeyIncidents" class="space-y-3" hidden>
+      <p id="journeyIncidentYearTotals" role="status" aria-live="polite" class="text-sm text-slate-300"></p>
+      <div class="grid gap-3 sm:grid-cols-3">
+        <label class="journey-field">
+          <span data-i18n="trip.summaryFields.fuelThefts">Kuro vagystės</span>
+          <input name="fuel_theft_count" type="number" inputmode="numeric" min="0" max="2147483647" step="1" required>
+        </label>
+        <label id="journeyFuelStolenField" class="journey-field" hidden>
+          <span data-i18n="trip.summaryFields.fuelStolenLiters">Pavogta kuro (l)</span>
+          <input name="fuel_stolen_liters" type="number" inputmode="decimal" min="0.001" max="9999999.999" step="0.001" disabled>
+        </label>
+        <label class="journey-field">
+          <span data-i18n="trip.summaryFields.trafficAccidents">Eismo įvykiai</span>
+          <input name="traffic_accident_count" type="number" inputmode="numeric" min="0" max="2147483647" step="1" required>
+        </label>
+        <label class="journey-field">
+          <span data-i18n="trip.summaryFields.cargoDefects">Krovinio defektai</span>
+          <input name="cargo_defect_count" type="number" inputmode="numeric" min="0" max="2147483647" step="1" required>
+        </label>
+      </div>
+      <details class="space-y-2">
+        <summary class="cursor-pointer" data-i18n="trip.incidentHistory.manualDetails">Rankinių įvykių detalės</summary>
+        <div id="journeyManualIncidentDetails" class="space-y-3"></div>
+      </details>
+      <template id="journeyManualIncidentTemplate">
+        <fieldset class="grid gap-2 sm:grid-cols-3">
+          <legend class="sr-only"></legend>
+          <label class="journey-field">
+            <span data-i18n="trip.incidentHistory.date">Įvykio data</span>
+            <input type="date" data-incident-detail="date">
+          </label>
+          <label class="journey-field">
+            <span data-i18n="trip.incidentHistory.indicator">Požymis</span>
+            <input type="text" maxlength="150" data-incident-detail="indicator">
+          </label>
+          <label class="journey-field" data-cargo-defect-client>
+            <span data-i18n="trip.incidentHistory.client">Klientas</span>
+            <input type="text" maxlength="150" data-incident-detail="client">
+          </label>
+          <label class="journey-field">
+            <span data-i18n="trip.incidentHistory.comment">Komentaras</span>
+            <textarea maxlength="1000" rows="2" data-incident-detail="comment"></textarea>
+          </label>
+          <button type="button" class="journey-secondary justify-self-start" data-remove-incident>Pašalinti detales</button>
+        </fieldset>
+      </template>
+      <div class="flex flex-wrap gap-2">
+        <button type="submit" class="journey-primary" data-i18n="trip.summaryFields.save">Išsaugoti įvykių skaičių</button>
+        <button id="journeyCancelIncidents" type="button" class="journey-secondary" data-i18n="trip.approval.cancelEdit">Atšaukti</button>
+      </div>
+    </form>
+  </section>
+
+  <dialog id="journeyDriverDossier" aria-labelledby="journeyDossierTitle"
+    class="m-auto w-[calc(100%-2rem)] max-w-2xl max-h-[90vh] overflow-y-auto rounded-xl border border-slate-700 bg-slate-900 p-5 text-white backdrop:bg-black/70">
+    <h2 id="journeyDossierTitle" class="text-xl font-semibold" data-i18n="trip.dossier.title">Vairuotojo dosjė</h2>
+    <p id="journeyDossierPeriod" class="mt-2 text-sm text-slate-300"></p>
+    <p id="journeyDossierStatus" role="status" class="mt-2 text-sm text-slate-300"></p>
+    <div id="journeyDossierFleetOptions" class="mt-3 flex flex-wrap gap-2" role="group"
+      aria-labelledby="journeyDossierStatus" hidden></div>
+    <details id="journeyDossierConduct" class="mt-3 rounded-lg border border-slate-700 p-3" hidden>
+      <summary class="cursor-pointer">Sukčiavimo atvejo žyma</summary>
+      <form class="mt-2 grid gap-2">
+        <label>Instruktoriaus komentaras
+          <textarea name="comment" rows="2" maxlength="1000" class="block w-full rounded border border-slate-600 bg-slate-800 p-2"></textarea>
+        </label>
+        <div class="flex flex-wrap gap-2">
+          <button type="submit" value="mark" class="journey-secondary">Pažymėti</button>
+          <button type="submit" value="clear" class="journey-secondary" hidden>Nuimti žymą</button>
+        </div>
+        <p data-conduct-status role="status" class="text-sm"></p>
+      </form>
+    </details>
+    <form method="dialog" class="mt-3 flex flex-wrap justify-end gap-2">
+      <button id="journeyDossierPdf" type="button" class="journey-primary" data-i18n="trip.dossier.pdf" disabled>Išsaugoti PDF</button>
+      <button type="submit" class="journey-secondary" data-i18n="trip.dossier.close">Uždaryti</button>
+    </form>
+    <dl id="journeyDossierMetrics" class="mt-4 grid gap-2 sm:grid-cols-2"></dl>
+    <div id="journeyDossierEvents" class="mt-4 space-y-3"></div>
+  </dialog>
+
+  <p id="journeyStatus" role="status" aria-live="polite" class="text-sm text-slate-300"></p>
+  <button id="journeyRetry" type="button" class="journey-secondary" data-i18n="trip.retry" hidden>Bandyti dar kartą</button>
+
+  <details id="journeyStartReviews" class="journey-card space-y-4" data-journey-tone="trip" hidden>
+    <summary class="cursor-pointer font-semibold">
+      <span data-i18n="trip.startDates.reviewTitle">Reiso pradžios išimčių tvirtinimas</span>
+      <span id="journeyStartReviewBadge" class="ml-2 rounded-full bg-amber-300 px-2 py-0.5 text-xs text-slate-950" hidden></span>
+    </summary>
+    <button id="journeyReloadStartReviews" type="button" class="journey-secondary" data-i18n="trip.reports.reload">Atnaujinti sąrašą</button>
+    <p id="journeyStartReviewStatus" role="status" class="text-sm text-slate-300"></p>
+    <ul id="journeyStartReviewList" class="divide-y divide-slate-700"></ul>
+  </details>
+
+  <details id="journeyApprovals" class="journey-card space-y-4" data-journey-tone="money" hidden>
+    <summary class="cursor-pointer font-semibold">
+      <span data-i18n="trip.approval.title">Išlaidų ir baudų tvirtinimas</span>
+      <span id="journeyApprovalBadge" class="ml-2 rounded-full bg-amber-300 px-2 py-0.5 text-xs text-slate-950" hidden></span>
+    </summary>
+    <div class="flex flex-wrap items-end gap-2">
+      <label class="journey-field">
+        <span data-i18n="trip.approval.filter">Rodyti</span>
+        <select id="journeyApprovalFilter">
+          <option value="pending" data-i18n="trip.approval.pending">Laukia patvirtinimo</option>
+          <option value="resolved" data-i18n="trip.approval.resolved">Išsaugoti sprendimai</option>
+        </select>
+      </label>
+      <button id="journeyReloadApprovals" type="button" class="journey-secondary" data-i18n="trip.reports.reload">Atnaujinti sąrašą</button>
+    </div>
+    <p id="journeyApprovalStatus" role="status" class="text-sm text-slate-300"></p>
+    <ul id="journeyApprovalList" class="divide-y divide-slate-700"></ul>
+  </details>
+
+  <details id="journeyFuelReviews" class="journey-card space-y-3" data-journey-tone="trip" hidden>
+    <summary class="cursor-pointer font-semibold" data-i18n="trip.fleetFuel.reviews">Pradinio kuro likučio patvirtinimai</summary>
+    <button id="journeyFuelReviewReload" type="button" class="journey-secondary" data-i18n="trip.reports.reload">Atnaujinti sąrašą</button>
+    <p id="journeyFuelReviewStatus" role="status"></p>
+    <ul id="journeyFuelReviewList" class="divide-y divide-slate-700"></ul>
+  </details>
+
+  <form id="journeyStart" class="journey-card space-y-4" data-journey-tone="trip" hidden>
+    <h2 id="journeyStartHeading" tabindex="-1" class="text-xl font-semibold">Naujas reisas</h2>
+    <div class="grid gap-4 sm:grid-cols-2">
+      <label class="journey-field">
+        <span data-i18n="trip.brand">Vilkiko markė</span>
+        <select name="brand" required></select>
+      </label>
+      <label class="journey-field">
+        <span data-i18n="trip.fleet">Parkas</span>
+        <input name="fleet" readonly>
+      </label>
+    </div>
+    <div class="grid gap-4 sm:grid-cols-2">
+      <label class="journey-field">
+        <span data-i18n="trip.truck">Vilkiko numeris</span>
+        <input name="truck" required maxlength="30" autocapitalize="characters" spellcheck="false">
+      </label>
+      <div id="journeyStartDriver" class="journey-field">
+        <span data-i18n="trip.driver">Vairuotojas</span>
+        <p id="journeyStartDriverName" class="rounded border border-slate-600 px-3 py-2"></p>
+      </div>
+    </div>
+    <label id="journeyStartManager" class="journey-field" hidden>
+      <span data-i18n="trip.managerMail.manager">Vadybininkas</span>
+      <select name="tripManager" disabled></select>
+    </label>
+    <div id="journeyStartCrew" class="grid gap-4 sm:grid-cols-2" hidden>
+      <label class="journey-field">
+        <span data-i18n="trip.reportCrew.primary">Pagrindinis vairuotojas</span>
+        <select name="crewPrimary" disabled></select>
+      </label>
+      <label class="journey-field">
+        <span data-i18n="trip.reportCrew.secondary">Antras vairuotojas</span>
+        <select name="crewSecondary" disabled></select>
+      </label>
+    </div>
+    <button id="journeyAddCoDriver" type="button" class="journey-secondary" aria-controls="journeyCoDriver" aria-expanded="false" data-i18n="trip.addCoDriver">Pridėti antrą vairuotoją</button>
+    <label id="journeyCoDriver" class="journey-field max-w-xl" hidden>
+      <span data-i18n="trip.coDriver">Antro vairuotojo vardas ir pavardė</span>
+      <input name="coDriver" maxlength="120">
+    </label>
+    <div class="grid gap-4 sm:grid-cols-2">
+      <label class="journey-field">
+        <span data-i18n="trip.startDates.date">Reiso pradžios data</span>
+        <input name="startDate" type="date" aria-describedby="journeyPreviousEnd" required>
+      </label>
+      <label id="journeyStartBasisField" class="journey-field">
+        <span data-i18n="trip.startDates.basis">Reiso pradžios pagrindas</span>
+        <select name="startBasis" required>
+          <option value="regular" data-i18n="trip.startDates.regular">Įprasta reiso pradžia</option>
+          <option value="base_departure" data-i18n="trip.startDates.base_departure">Išvažiavimas iš bazės su vilkiku</option>
+          <option value="new_truck" data-i18n="trip.startDates.new_truck">Naujo vilkiko paėmimas</option>
+        </select>
+      </label>
+    </div>
+    <p id="journeyPreviousEnd" class="text-sm text-slate-300" aria-live="polite" hidden></p>
+    <div class="grid gap-4 sm:grid-cols-2">
+      <label class="journey-field">
+        <span data-i18n="trip.startOdometer">Odometro pradžia (km)</span>
+        <input name="odometer" type="number" inputmode="numeric" min="0" max="2147483647" step="1" required>
+      </label>
+    </div>
+    <fieldset class="space-y-2">
+      <legend class="font-medium" data-i18n="trip.startTankReadings">Kuro likutis pradžioje</legend>
+      <div class="grid gap-4 sm:grid-cols-2">
+        <label class="journey-field">
+          <span id="journeyStartLeftLabel"></span>
+          <input name="leftFuel" type="number" inputmode="decimal" min="0" step="0.001" required>
+        </label>
+        <label class="journey-field">
+          <span id="journeyStartRightLabel"></span>
+          <input name="rightFuel" type="number" inputmode="decimal" min="0" step="0.001" required>
+        </label>
+      </div>
+    </fieldset>
+    <p id="journeyHandover" role="status" class="text-sm text-slate-300"></p>
+    <div id="journeyStartFuelOverride" class="space-y-2" hidden>
+      <label class="flex items-center gap-2">
+        <input type="checkbox" name="requestFuelCorrection" disabled>
+        <span data-i18n="trip.fleetFuel.request">Patikslinti pradinį kuro likutį</span>
+      </label>
+      <div id="journeyStartFuelOverrideInputs" class="grid gap-3 sm:grid-cols-2" hidden>
+        <label class="journey-field">
+          <span id="journeyOverrideLeftLabel"></span>
+          <input name="correctedLeft" type="number" min="0" step="0.001" required disabled>
+        </label>
+        <label class="journey-field">
+          <span id="journeyOverrideRightLabel"></span>
+          <input name="correctedRight" type="number" min="0" step="0.001" required disabled>
+        </label>
+      </div>
+    </div>
+    <div id="journeyStartFuelSummary" class="space-y-2 rounded-lg border border-slate-700 p-3" aria-live="polite" hidden>
+      <p id="journeyStartFuelPreviousNote" class="text-sm text-slate-300" data-i18n="trip.previousFuelTotal" hidden>Rodomas bendras ankstesnio reiso kuro likutis.</p>
+      <dl class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <div>
+          <dt class="text-sm text-slate-300" data-i18n="trip.largeTank">Didelis bakas</dt>
+          <dd id="journeyStartFuelLarge" class="font-semibold"></dd>
+        </div>
+        <div>
+          <dt class="text-sm text-slate-300" data-i18n="trip.smallTank">Mažas bakas</dt>
+          <dd id="journeyStartFuelSmall" class="font-semibold"></dd>
+        </div>
+        <div>
+          <dt class="text-sm text-slate-300" data-i18n="trip.totalFuel">Iš viso</dt>
+          <dd id="journeyStartFuelCombined" class="font-semibold"></dd>
+        </div>
+      </dl>
+    </div>
+    <div class="flex flex-wrap gap-2">
+      <button id="journeyReadHandover" type="button" class="journey-secondary" data-i18n="trip.checkReadings">Tikrinti rodmenis</button>
+      <button id="journeyStartSubmit" type="submit" class="journey-primary">Pradėti reisą</button>
+      <button id="journeyCancelCreateReport" type="button" class="journey-secondary" data-i18n="trip.approval.cancelEdit" hidden>Atšaukti</button>
+    </div>
+  </form>
+
+  <section id="journeyDetails" class="journey-card space-y-4" data-journey-tone="trip" hidden>
+    <h2 id="journeyDetailTitle" tabindex="-1" class="text-xl font-semibold"></h2>
+    <section id="journeyToyotaAudits" class="space-y-2" hidden>
+      <h3 class="font-semibold" data-i18n="trip.toyotaAudits.title">„Toyota“ auditai</h3>
+      <ul class="divide-y divide-slate-700 text-sm"></ul>
+    </section>
+    <dl id="journeyReadings" class="grid gap-3 grid-cols-2 lg:grid-cols-3"></dl>
+    <dl id="journeyBonusReadings" class="grid gap-3 grid-cols-2 lg:grid-cols-3" hidden></dl>
+    <h3 class="font-semibold" data-i18n="trip.reports.journeyReadings">Reiso rodmenys</h3>
+    <dl id="journeyComparisonReadings" class="grid grid-cols-2 gap-3 rounded-lg border border-slate-700 p-3"></dl>
+    <h3 class="font-semibold" data-i18n="trip.reports.fuelSummary">Kuro likučiai ir sąnaudos</h3>
+    <dl id="journeyFuelReadings" class="grid grid-cols-2 gap-3 rounded-lg border border-slate-700 p-3"></dl>
+    <dl id="journeyFuelRates" class="grid grid-cols-1 gap-3 rounded-lg border border-slate-700 p-3 sm:grid-cols-3" hidden></dl>
+    <p id="journeyFullTankComparison" class="text-sm text-slate-300 whitespace-pre-line" hidden></p>
+    <details id="journeyVehicleTankCapacity" class="rounded-xl border border-slate-700 p-3" hidden>
+      <summary class="cursor-pointer font-semibold">
+        <span data-i18n="trip.fullTank.vehicleCapacity">Vilkiko bakų talpa</span>
+        <span id="journeyVehicleTankCapacityValue"></span>
+      </summary>
+      <form class="mt-2 flex flex-wrap items-end gap-3">
+        <label class="journey-field">
+          <span data-i18n="trip.fullTank.capacity">Bendra abiejų bakų talpa (l)</span>
+          <input name="capacity" type="number" inputmode="decimal" min="0.001" max="9999999.999" step="0.001" required>
+        </label>
+        <button type="submit" class="journey-primary" data-i18n="trip.fullTank.saveCapacity">Išsaugoti talpą</button>
+      </form>
+      <p id="journeyVehicleTankCapacityStatus" class="mt-2 text-sm text-slate-300" role="status"></p>
+    </details>
+    <p id="journeyStartFuelReviewStatus" class="text-sm text-slate-300" hidden></p>
+    <details id="journeyRequestStartFuel" hidden>
+      <summary class="cursor-pointer font-semibold" data-i18n="trip.fleetFuel.request">Patikslinti pradinį kuro likutį</summary>
+      <form class="mt-2 flex flex-wrap items-end gap-3">
+        <label class="journey-field">
+          <span id="journeyAdjustLeftLabel"></span>
+          <input name="leftFuel" type="number" min="0" step="0.001" required>
+        </label>
+        <label class="journey-field">
+          <span id="journeyAdjustRightLabel"></span>
+          <input name="rightFuel" type="number" min="0" step="0.001" required>
+        </label>
+        <button type="submit" class="journey-primary" data-i18n="trip.fleetFuel.submit">Siųsti instruktoriui</button>
+      </form>
+    </details>
+    <button id="journeyRefreshStartDecision" type="button" class="journey-secondary" data-i18n="trip.startDates.refresh"
+      hidden>Atnaujinti pradžios būseną</button>
+    <button id="journeyEditButton" type="button" class="journey-secondary" data-i18n="trip.admin.edit" aria-controls="journeyEdit" aria-expanded="false" hidden>Redaguoti reisą</button>
+    <button id="journeyEditStartDate" type="button" class="journey-secondary" aria-controls="journeyStartDateCorrection"
+      data-i18n="trip.startDates.correct" hidden>Pataisyti pradžios datą</button>
+    <form id="journeyStartDateCorrection" class="flex flex-wrap items-end gap-2" hidden>
+      <label class="journey-field">
+        <span data-i18n="trip.startDates.date">Reiso pradžios data</span>
+        <input name="date" type="date" required>
+      </label>
+      <button type="submit" class="journey-primary" data-i18n="trip.startDates.saveDate">Išsaugoti datą</button>
+      <button id="journeyCancelStartDate" type="button" class="journey-secondary" data-i18n="trip.approval.cancelEdit">Atšaukti</button>
+    </form>
+  </section>
+
+  <details id="journeyBonuses" class="journey-card space-y-3" data-journey-tone="money" hidden>
+    <summary class="cursor-pointer font-semibold" data-i18n="trip.accounting.bonuses">Reiso priedai</summary>
+    <form id="journeyBonusForm" class="space-y-3">
+      <fieldset id="journeyBonusFields" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4" disabled>
+        <label class="journey-field">
+          <span data-i18n="trip.accounting.eco">Eko tarifas (EUR/d.)</span>
+          <input name="eco_daily" type="number" inputmode="decimal" min="-99999999.99" max="99999999.99" step="0.01"
+            aria-describedby="journeyEcoBonusHint">
+        </label>
+        <label class="journey-field">
+          <span data-i18n="trip.accounting.distance">Priedas už km (EUR)</span>
+          <input name="distance_bonus" type="number" inputmode="decimal" min="0" max="99999999.99" step="0.01"
+            aria-describedby="journeyEcoBonusHint">
+        </label>
+        <label class="journey-field">
+          <span data-i18n="trip.accounting.incentive">Skatinamasis priedas (EUR)</span>
+          <input name="incentive_bonus" type="number" min="0" max="99999999.99" step="0.01" required>
+        </label>
+        <label class="journey-field">
+          <span data-i18n="trip.accounting.manager">Vadybininko priedas (EUR)</span>
+          <input name="manager_bonus" type="number" min="0" max="99999999.99" step="0.01" required>
+        </label>
+      </fieldset>
+      <p id="journeyEcoBonusHint" class="text-sm text-slate-300" data-i18n="trip.accounting.ecoOverrideHint">Palikite ekotarifą ar kilometrų priedą tuščią, jei norite automatinės reikšmės.</p>
+      <p class="flex flex-wrap gap-2"><span data-i18n="trip.accounting.ecoTotal">Ekopriedas</span> <output id="journeyBonusAppliedEco" class="font-semibold"></output></p>
+      <p class="flex flex-wrap gap-2"><span data-i18n="trip.accounting.total">Priedų suma</span> <output id="journeyBonusTotal" class="font-semibold"></output></p>
+      <p id="journeyBonusStatus" class="text-sm text-slate-300" role="status"></p>
+      <button id="journeySaveBonuses" type="submit" class="journey-primary" disabled data-i18n="trip.accounting.save">Išsaugoti priedus</button>
+    </form>
+  </details>
+
+  <form id="journeyEdit" class="journey-card space-y-4" data-journey-tone="trip" hidden>
+    <h2 id="journeyEditHeading" tabindex="-1" class="text-xl font-semibold">Redaguoti reisą</h2>
+    <div id="journeyEditFields" class="space-y-4">
+      <div id="journeyEditIdentity" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4"></div>
+      <div class="space-y-2 rounded-lg border border-slate-700 p-3">
+        <h3 class="font-semibold" data-i18n="trip.reports.journeyReadings">Reiso rodmenys</h3>
+        <div id="journeyEditReadings" class="grid gap-3"></div>
+      </div>
+    </div>
+    <div class="space-y-3 rounded-lg border border-slate-700 p-3">
+      <h3 class="font-semibold" data-i18n="trip.reports.fuelSummary">Kuro likučiai ir sąnaudos</h3>
+      <div class="grid grid-cols-2 gap-3">
+        <div class="space-y-1">
+          <div id="journeyEditFuelPurchased"></div>
+          <p id="journeyFuelOverrideHint" class="text-xs text-slate-300" data-i18n="trip.admin.fuelOverrideHint" hidden>Palikus lauką tuščią, kiekis sumuojamas iš kuro išlaidų.</p>
+        </div>
+        <dl>
+          <dt class="text-sm text-slate-300" data-i18n="trip.review.consumed">Sunaudota pagal kuro likučius</dt>
+          <dd id="journeyEditFuelConsumed" class="font-semibold"></dd>
+        </dl>
+      </div>
+      <dl id="journeyEditFuelRates" class="grid gap-3 border-t border-slate-700 pt-3 sm:grid-cols-3" hidden>
+        <div>
+          <dt class="text-sm text-slate-300" data-i18n="trip.reports.board">Borto kompiuterio sąnaudos (l/100 km)</dt>
+          <dd id="journeyEditSavedBoardRate" class="font-semibold"></dd>
+        </div>
+        <div>
+          <dt class="text-sm text-slate-300" data-i18n="trip.reports.actualRate">Faktinės sąnaudos (l/100 km)</dt>
+          <dd id="journeyEditActualRate" class="font-semibold"></dd>
+        </div>
+        <div>
+          <dt class="text-sm text-slate-300" data-i18n="trip.reports.rateDifference">Skirtumas (borto − faktinės, l/100 km)</dt>
+          <dd id="journeyEditRateDifference" class="font-semibold"></dd>
+        </div>
+      </dl>
+      <div id="journeyEditMetrics" class="grid gap-3 border-t border-slate-700 pt-3 sm:grid-cols-2" hidden></div>
+    </div>
+    <p id="journeyEditTimeZone" class="text-sm text-slate-300" data-i18n="trip.admin.timeZone">Datos ir laikas įvedami Lietuvos laiku.</p>
+    <p id="journeyEditStatus" role="status" class="text-sm text-slate-300" hidden></p>
+    <div class="flex flex-wrap gap-2">
+      <button id="journeySaveEdit" type="submit" class="journey-primary" data-i18n="trip.admin.save">Išsaugoti reiso duomenis</button>
+      <button id="journeyEditCancel" type="button" class="journey-secondary" data-i18n="trip.admin.cancel">Atšaukti</button>
+      <button id="journeyFleetLookup" type="button" class="journey-secondary" data-i18n="trip.admin.fleethand">Gauti „Fleethand“ duomenis</button>
+    </div>
+    <p id="journeyFleetStatus" role="status" class="whitespace-pre-line text-sm text-slate-300"></p>
+    <div class="flex flex-wrap gap-2">
+      <button id="journeyFleetUseScore" type="button" class="journey-secondary" data-i18n="trip.admin.useEco" hidden>Įrašyti ekobalą į formą</button>
+      <button id="journeyFleetUseFuel" type="button" class="journey-secondary" data-i18n="trip.admin.useFuel" hidden>Įrašyti sąnaudas į formą</button>
+    </div>
+  </form>
+
+  <section id="journeyTripClaims" class="journey-card space-y-3" data-journey-tone="incident" hidden>
+    <h2 class="text-xl font-semibold" data-i18n="trip.claims.title">Pretenzijos</h2>
+    <ul class="divide-y divide-slate-700" data-claim-list></ul>
+    <form class="flex flex-wrap items-end gap-3">
+      <label class="journey-field">
+        <span data-i18n="trip.claims.date">Pretenzijos data</span>
+        <input name="day" type="date" required>
+      </label>
+      <label class="journey-field">
+        <span data-i18n="trip.claims.reason">Už ką</span>
+        <input name="reason" required maxlength="250">
+      </label>
+      <label class="journey-field">
+        <span data-i18n="trip.claims.amount">Suma (EUR)</span>
+        <input name="amount" type="number" inputmode="decimal" min="0.01" max="9999999999.99" step="0.01" required>
+      </label>
+      <label class="journey-field">
+        <span data-i18n="trip.dossier.claimStatus.label">Pretenzijos būsena</span>
+        <select name="claimStatus">
+          <option value="" data-i18n="trip.dossier.claimStatus.unspecified">Nenurodyta</option>
+          <option value="I" data-i18n="trip.dossier.claimStatus.preliminary">Išankstinė (I)</option>
+          <option value="G" data-i18n="trip.dossier.claimStatus.closed">Uždaryta (G)</option>
+          <option value="G/A" data-i18n="trip.dossier.claimStatus.partial">Iš dalies uždaryta (G/A)</option>
+        </select>
+      </label>
+      <button class="journey-primary" type="submit" data-i18n="trip.claims.add">Pridėti pretenziją</button>
+    </form>
+    <p role="status" data-claim-status></p>
+  </section>
+
+  <section id="journeyExpenses" class="journey-card space-y-4" data-journey-tone="money" hidden>
+    <div class="journey-section-heading flex flex-wrap items-center justify-between gap-2">
+      <h2 tabindex="-1" class="text-xl font-semibold" data-i18n="trip.expenses">Išlaidos</h2>
+      <button id="journeyBackToHistory" type="button" class="journey-secondary" aria-controls="journeyHistory"
+        data-i18n="trip.backToHistory">Grįžti į reisus</button>
+    </div>
+    <dl class="grid gap-3 sm:grid-cols-3">
+      <div class="rounded-xl bg-slate-900 p-4">
+        <dt class="text-sm text-slate-300" data-i18n="trip.fuelPurchased">Įpilta kuro</dt>
+        <dd id="journeyFuelTotal" class="mt-1 text-xl font-semibold"></dd>
+      </div>
+      <div class="rounded-xl bg-slate-900 p-4">
+        <dt class="text-sm text-slate-300" data-i18n="trip.approval.approvedTotal">Patvirtintos asmeninės išlaidos</dt>
+        <dd id="journeyPersonalTotal" class="mt-1 text-xl font-semibold"></dd>
+      </div>
+      <div class="rounded-xl bg-slate-900 p-4">
+        <dt class="text-sm text-slate-300" data-i18n="trip.approval.pendingTotal">Asmeninės išlaidos, laukiančios patvirtinimo</dt>
+        <dd id="journeyPendingTotal" class="mt-1 text-xl font-semibold"></dd>
+      </div>
+    </dl>
+    <form id="journeyExpenseForm" class="space-y-4" hidden>
+      <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <label class="journey-field">
+          <span data-i18n="trip.type">Išlaidų tipas</span>
+          <select name="type" required></select>
+        </label>
+        <label id="journeyExpensePayment" class="journey-field" hidden>
+          <span data-i18n="trip.payment">Atsiskaitymo būdas</span>
+          <select name="payment" required disabled></select>
+        </label>
+      </div>
+      <fieldset id="journeyExpenseDetails" class="min-w-0 space-y-4" hidden disabled>
+        <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <label id="journeyLiters" class="journey-field" hidden>
+            <span data-i18n="trip.quantity">Kiekis (l)</span>
+            <input name="liters" type="number" min="0.001" max="9999999.999" step="0.001">
+          </label>
+          <label id="journeyFullTank" class="journey-field" hidden>
+            <span data-i18n="trip.fullTank.question">Pilnas bakas?</span>
+            <select name="fullTank" disabled>
+              <option value="" data-i18n="trip.fullTank.choose">Pasirinkite</option>
+              <option value="yes" data-i18n="trip.fullTank.yes">Taip</option>
+              <option value="no" data-i18n="trip.fullTank.no">Ne</option>
+            </select>
+          </label>
+          <label id="journeyFuelOdometer" class="journey-field" hidden>
+            <span data-i18n="trip.fullTank.odometer">Odometro rodmuo pilant (km)</span>
+            <input name="fuelOdometer" type="number" inputmode="numeric" min="0" max="2147483647" step="1" disabled>
+          </label>
+          <label id="journeyExpenseAmount" class="journey-field">
+            <span data-i18n="trip.amount">Suma</span>
+            <input name="amount" type="number" min="0.01" max="9999999999.99" step="0.01" required>
+          </label>
+          <label id="journeyExpenseCurrency" class="journey-field">
+            <span data-i18n="trip.currency">Valiuta</span>
+            <select name="currency" required></select>
+          </label>
+          <label class="journey-field">
+            <span data-i18n="trip.country">Šalis</span>
+            <select name="country" required></select>
+          </label>
+          <label id="journeyDescription" class="journey-field sm:col-span-2" hidden>
+            <span data-i18n="trip.description">Išlaidų aprašymas</span>
+            <input name="description" maxlength="250">
+          </label>
+          <label id="journeyExpenseManager" class="journey-field" hidden>
+            <span data-i18n="trip.cashManager.label">Vadybininkas</span>
+            <select name="manager" aria-describedby="journeyExpenseManagerStatus" disabled></select>
+            <span id="journeyExpenseManagerStatus" class="text-sm text-slate-300" role="status"></span>
+          </label>
+        </div>
+        <div id="journeyExpenseDocuments" class="space-y-2" hidden>
+          <label class="journey-field">
+            <span data-i18n="trip.expenseDocuments.title">Dokumento nuotraukos</span>
+            <input id="journeyExpenseDocumentInput" type="file" accept="image/*,.heic,.heif" multiple disabled
+              aria-describedby="journeyExpenseDocumentHelp">
+          </label>
+          <p id="journeyExpenseDocumentHelp" class="text-sm text-slate-300" data-i18n="trip.expenseDocuments.help">Prisekite bent vieną dokumento nuotrauką. Galite pridėti kelias.</p>
+          <ul id="journeyExpenseDocumentList" class="space-y-2"></ul>
+          <p id="journeyExpenseDocumentStatus" role="status" class="text-sm text-red-300" hidden></p>
+        </div>
+        <button type="submit" class="journey-primary" data-i18n="trip.saveExpense">Pridėti išlaidas</button>
+      </fieldset>
+    </form>
+    <form id="journeyAdminExpense" class="rounded-xl bg-slate-900 p-4 space-y-4" hidden>
+      <h2 tabindex="-1" class="text-lg font-semibold" data-i18n="trip.admin.editExpense">Redaguoti išlaidą arba baudą</h2>
+      <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <label class="journey-field"><span data-i18n="trip.type">Išlaidų tipas</span><select name="type" required></select></label>
+        <label class="journey-field"><span data-i18n="trip.payment">Atsiskaitymo būdas</span><select name="payment" required></select></label>
+        <label id="journeyAdminExpenseLiters" class="journey-field" hidden>
+          <span data-i18n="trip.quantity">Kiekis (l)</span>
+          <input name="liters" type="number" min="0.001" max="9999999.999" step="0.001">
+        </label>
+        <label class="journey-field"><span data-i18n="trip.amount">Suma</span>
+          <input name="amount" type="number" min="0.01" max="9999999999.99" step="0.01" required>
+        </label>
+        <label class="journey-field"><span data-i18n="trip.currency">Valiuta</span><select name="currency" required></select></label>
+        <label class="journey-field"><span data-i18n="trip.country">Šalis</span><select name="country" required></select></label>
+        <label class="journey-field"><span data-i18n="trip.admin.expenseRecordedAt">Įrašo data ir laikas (Lietuvos laiku)</span>
+          <input name="recordedAt" type="datetime-local" step="1" required>
+        </label>
+        <label class="journey-field sm:col-span-2"><span data-i18n="trip.description">Išlaidų aprašymas</span>
+          <input name="description" maxlength="250">
+        </label>
+      </div>
+      <p id="journeyAdminExpenseStatus" role="status" class="text-sm text-slate-300" hidden></p>
+      <div class="flex flex-wrap gap-2">
+        <button type="submit" class="journey-primary" data-i18n="trip.admin.saveExpense">Išsaugoti pakeitimus</button>
+        <button id="journeyDeleteAdminExpense" type="button" class="journey-secondary text-red-300" data-i18n="trip.admin.deleteExpense">Ištrinti įrašą</button>
+        <button id="journeyCancelAdminExpense" type="button" class="journey-secondary" data-i18n="trip.approval.cancelEdit">Atšaukti</button>
+      </div>
+    </form>
+    <p id="journeyEmptyExpenses" class="text-sm text-slate-300" data-i18n="trip.noExpenses" hidden>Išlaidų dar nėra.</p>
+    <ul id="journeyExpenseList" class="divide-y divide-slate-700"></ul>
+  </section>
+
+  <form id="journeyFinish" class="journey-card space-y-4" data-journey-tone="finish" hidden>
+    <h2 tabindex="-1" class="text-xl font-semibold" data-i18n="trip.finishTitle">Reiso pabaiga</h2>
+    <div class="grid gap-4 sm:grid-cols-2">
+      <label class="journey-field">
+        <span data-i18n="trip.endOdometer">Odometro pabaiga (km)</span>
+        <input name="odometer" type="number" inputmode="numeric" max="2147483647" step="1" required>
+      </label>
+      <label id="journeyFinishBrand" class="journey-field" hidden>
+        <span data-i18n="trip.brand">Vilkiko markė</span>
+        <select name="brand" required disabled></select>
+      </label>
+    </div>
+    <fieldset id="journeyFinishTankInputs" class="space-y-2">
+      <legend class="font-medium" data-i18n="trip.endTankReadings">Kuro likutis pabaigoje</legend>
+      <label class="journey-field">
+        <span data-i18n="trip.fleetFuel.measurement">Kaip įvesti likutį</span>
+        <select name="fuelEntry">
+          <option value="split" data-i18n="trip.fleetFuel.split">Atskirai pagal bakus</option>
+          <option value="total" data-i18n="trip.fleetFuel.total">Bendras likutis (l)</option>
+        </select>
+      </label>
+      <label id="journeyFinishTotalFuel" class="journey-field" hidden>
+        <span data-i18n="trip.fleetFuel.total">Bendras likutis (l)</span>
+        <input name="totalFuel" type="number" inputmode="decimal" min="0" max="9999999.999" step="0.001" disabled>
+      </label>
+      <div id="journeyFinishSplitFuel" class="grid gap-4 sm:grid-cols-2">
+        <label class="journey-field">
+          <span id="journeyFinishLeftLabel"></span>
+          <input name="leftFuel" type="number" inputmode="decimal" min="0" step="0.001" required>
+        </label>
+        <label class="journey-field">
+          <span id="journeyFinishRightLabel"></span>
+          <input name="rightFuel" type="number" inputmode="decimal" min="0" step="0.001" required>
+        </label>
+      </div>
+    </fieldset>
+    <div id="journeyFinishMetrics" class="grid gap-4 sm:grid-cols-2" hidden>
+      <label class="journey-field">
+        <span data-i18n="trip.reports.board">Borto kompiuterio sąnaudos (l/100 km)</span>
+        <input name="boardRate" type="number" inputmode="decimal" min="0" max="99999.99" step="0.01">
+      </label>
+      <label id="journeyFinishEcoField" class="journey-field">
+        <span data-i18n="trip.reports.eco">Ekobalas</span>
+        <input name="ecoScore" type="number" inputmode="decimal" min="0" max="99999.99" step="0.01">
+      </label>
+    </div>
+    <p class="text-sm text-slate-300" data-i18n="trip.reports.readingHelp">Užbaigus reisą, odometras ir kuro likučiai bus perkelti į kitą kelionės lapą.</p>
+    <div class="flex flex-wrap gap-2">
+      <button type="submit" class="journey-primary" data-i18n="trip.finish">Baigti reisą</button>
+      <button id="journeySaveProgress" type="submit" class="journey-secondary" data-i18n="trip.reports.saveProgress">Išsaugoti tarpinį matavimą</button>
+    </div>
+  </form>
+
+  <div id="journeyReportApprovalActions" class="flex justify-end border-t border-slate-700 pt-4" hidden>
+    <button id="journeyApproveReport" type="button" class="journey-primary" data-i18n="trip.reportApproval.approve">Patvirtinti ataskaitą</button>
+  </div>
+</section>

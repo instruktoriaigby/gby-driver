@@ -1,6 +1,13 @@
-﻿import { t } from '../../i18n.js';
+import { t } from '../../i18n.js';
 
-export async function initUzduotys({ supabase, user, profile } = {}) {
+import { initTaskQuizzes } from './task-quizzes.js';
+
+const TRUCK_ACCEPTANCE_FLEETS = [
+  ['expedition', 'fleet_expedition', 'Ekspedicija'],
+  ['own_fleet', 'fleet_own', 'Mūsų parkas']
+];
+
+export async function initUzduotys({ supabase, user, profile, onTasksChanged } = {}) {
   const tx = (key, fallback) => {
     const value = t(key);
     return value === key ? fallback : value;
@@ -10,6 +17,9 @@ export async function initUzduotys({ supabase, user, profile } = {}) {
   const instrSelect = document.getElementById('taskInstr');
   const instrLangSelect = document.getElementById('taskInstrLang');
   const taskTypeSelect = document.getElementById('taskType');
+  const taskStatusSelect = document.getElementById('taskStatus');
+  const taskSheetsDialog = document.getElementById('taskSheetsDialog');
+  const taskSheetsUrl = document.getElementById('taskSheetsUrl');
   const createBlock = document.getElementById('taskCreateBlock');
 
   const filterSearch = document.getElementById('filterSearch');
@@ -61,7 +71,7 @@ export async function initUzduotys({ supabase, user, profile } = {}) {
     role === 'driver' ||
     role === 'truck_driver' ||
     role === 'master_driver' ||
-    role === 'truck_master_driver'; 
+    role === 'truck_master_driver';
 
   const driverRolesForMode = isTruckMode
     ? ['truck_driver', 'truck_master_driver']
@@ -78,6 +88,18 @@ export async function initUzduotys({ supabase, user, profile } = {}) {
     role === 'admin' ||
     role === 'instructor' ||
     role === 'truck_instructor';
+
+  const taskQuizSelect = document.getElementById('taskQuizSelect');
+  const taskQuizzes = initTaskQuizzes({
+    supabase, user, mode: transportMode, canCreate, confirmModal, tx,
+    onCompleted: async () => {
+      closeTaskModal();
+      await loadTasks();
+      initFilters();
+      render();
+      await onTasksChanged?.();
+    }
+  });
 
   if (createBlock) createBlock.classList.toggle('hidden', !canCreate);
   if (filterUserWrap) filterUserWrap.classList.toggle('hidden', isDriverRole);
@@ -359,6 +381,7 @@ export async function initUzduotys({ supabase, user, profile } = {}) {
       instructionId: row.instruction_id,
       instrId: row.instruction_id,
       taskType: row.task_type || 'standard',
+      quizId: row.quiz_id || null,
       transport_mode: row.transport_mode || 'car_transporter',
       relatedTable: row.related_table || null,
       relatedId: row.related_id || null,
@@ -367,6 +390,11 @@ export async function initUzduotys({ supabase, user, profile } = {}) {
       createdAt: row.created_at,
       dueAt: row.due_at,
       testSubmittedAt: row.test_submitted_at,
+      reviewRequested: row.review_requested,
+      spreadsheetId: row.google_spreadsheet_id,
+      worksheetGid: row.google_worksheet_gid,
+      googleResultScore: row.google_result_score,
+      googleResultAt: row.google_result_at,
       approvedAt: row.approved_at,
       approvedBy: row.approved_by,
       completionType: row.completion_type,
@@ -1097,7 +1125,6 @@ window.addEventListener('resize', () => {
       };
     }
 
-    const instruction = getInstructionById(task.instrId);
     const done = task.status === 'done';
 
     if (done) {
@@ -1107,7 +1134,7 @@ window.addEventListener('resize', () => {
       };
     }
 
-    if (instruction?.test && task.testSubmittedAt) {
+    if (needsTaskApproval(task)) {
       return {
         label: tx('tasks.needs_approval', 'Reikia patvirtinti'),
         className: 'bg-orange-600'
@@ -1118,6 +1145,14 @@ window.addEventListener('resize', () => {
       label: tx('tasks.waiting', 'Laukiama'),
       className: 'bg-yellow-600'
     };
+  }
+
+  function needsTaskApproval(task) {
+    return task.status !== 'done' &&
+      !task.quizId &&
+      task.taskType !== 'loading_scheme' &&
+      task.taskType !== 'truck_acceptance_review' &&
+      Boolean(task.reviewRequested || task.testSubmittedAt);
   }
 
   function getFilteredTasks() {
@@ -1131,15 +1166,14 @@ window.addEventListener('resize', () => {
         return false;
       }
 
-      const instruction = getInstructionById(task.instrId);
       const isDone = task.status === 'done';
-      const needsApproval = Boolean(instruction?.test && task.testSubmittedAt && !isDone);
+      const needsApproval = needsTaskApproval(task);
 
       const statusOk =
         status === 'all' ||
         (status === 'done' && isDone) ||
         (status === 'completed' && isDone) ||
-        (status === 'pending' && !isDone) ||
+        (status === 'pending' && !isDone && !needsApproval) ||
         (status === 'approval' && needsApproval);
 
       return (
@@ -1155,6 +1189,7 @@ window.addEventListener('resize', () => {
     if (!canApprove) return;
 
     const pendingTests = tasks.filter(task => {
+      if (task.quizId) return task.status !== 'done';
       if (task.taskType === 'loading_scheme') return false;
       if (task.taskType === 'truck_acceptance_review') return false;
 
@@ -1163,6 +1198,7 @@ window.addEventListener('resize', () => {
     }).length;
 
     const pendingConfirms = tasks.filter(task => {
+      if (task.quizId) return false;
       if (task.taskType === 'loading_scheme') return false;
       if (task.taskType === 'truck_acceptance_review') return task.status !== 'done';
 
@@ -1607,13 +1643,14 @@ window.addEventListener('resize', () => {
     instructionModal.classList.remove('hidden');
   }
 
-  async function updateTruckAcceptanceReviewStatus(task, status, comment = '', actions = {}) {
+  async function updateTruckAcceptanceReviewStatus(task, status, comment, actions, fleetKind) {
     const now = new Date().toISOString();
 
-    const { error: reviewError } = await supabase
+    const { data: updatedReview, error: reviewError } = await supabase
       .from('truck_acceptance_reviews')
       .update({
         status,
+        fleet_kind: fleetKind,
         instructor_comment: comment || null,
         action_driver_instruction: Boolean(actions.driver_instruction),
         action_service: Boolean(actions.service),
@@ -1628,9 +1665,11 @@ window.addEventListener('resize', () => {
         reviewed_at: now,
         updated_at: now
       })
-      .eq('task_id', task.id);
+      .eq('task_id', task.id)
+      .select('task_id')
+      .maybeSingle();
 
-    if (reviewError) {
+    if (reviewError || !updatedReview) {
       console.error('Truck acceptance review update error:', reviewError);
 
       showModal({
@@ -1687,6 +1726,14 @@ window.addEventListener('resize', () => {
 
   async function saveTruckAcceptanceDecision(task, status) {
     const comment = document.getElementById('truckAcceptanceComment')?.value?.trim() || '';
+    const fleetField = instructionModalBody.querySelector('input[name="truckAcceptanceFleet"]:checked');
+    const fleetKind = fleetField?.value ?? null;
+    if (status === 'approved' && !TRUCK_ACCEPTANCE_FLEETS.some(([value]) => value === fleetKind)) {
+      const message = instructionModalBody.querySelector('[data-truck-acceptance-fleet-error]');
+      message.textContent = tx('truck_acceptance.fleet_required', 'Pasirinkite „Ekspedicija“ arba „Mūsų parkas“.');
+      instructionModalBody.querySelector('input[name="truckAcceptanceFleet"]')?.focus();
+      return false;
+    }
 
     const actions = {
       driver_instruction: document.getElementById('taActionDriverInstruction')?.checked || false,
@@ -1700,7 +1747,7 @@ window.addEventListener('resize', () => {
       other_text: document.getElementById('taActionOtherText')?.value?.trim() || ''
     };
 
-    const ok = await updateTruckAcceptanceReviewStatus(task, status, comment, actions);
+    const ok = await updateTruckAcceptanceReviewStatus(task, status, comment, actions, fleetKind);
 
     if (ok) {
       await loadTasks();
@@ -1768,6 +1815,12 @@ window.addEventListener('resize', () => {
 
     const reportMode = report.transport_mode || transportMode || 'car_transporter';
     const isTruckReport = reportMode === 'truck';
+    const effectiveReviewStatus = String(review?.status || report.status || task.status || 'pending').toLowerCase();
+    const reviewLocked = ['approved', 'needs_changes', 'rejected', 'done'].includes(effectiveReviewStatus);
+    const fleetOptions = TRUCK_ACCEPTANCE_FLEETS.map(([value, key, fallback]) =>
+      [value, tx('truck_acceptance.' + key, fallback)]);
+    const fleetLabel = tx('truck_acceptance.fleet_kind', 'Parko tipas');
+    const savedFleetLabel = fleetOptions.find(([value]) => value === review?.fleet_kind)?.[1] ?? '';
 
     const trailerTypeLabel = isTruckReport
       ? tx('truck_acceptance.semi_trailer_type', 'Puspriekabės tipas')
@@ -1932,6 +1985,23 @@ window.addEventListener('resize', () => {
           </div>
         </div>
 
+        ${canApprove && !reviewLocked ? `
+          <fieldset class="bg-slate-800 border border-slate-700 rounded-xl p-3" aria-describedby="truckAcceptanceFleetError">
+            <legend class="px-1 font-semibold">${escapeHtml(fleetLabel)}</legend>
+            <div class="flex flex-wrap gap-2">
+              ${fleetOptions.map(([value, label]) => `
+                <label class="flex cursor-pointer items-center gap-2 rounded-lg border border-slate-600 px-3 py-2">
+                  <input type="radio" name="truckAcceptanceFleet" value="${value}" ${review?.fleet_kind === value ? 'checked' : ''}>
+                  <span>${escapeHtml(label)}</span>
+                </label>`).join('')}
+            </div>
+            <p id="truckAcceptanceFleetError" class="text-sm text-red-300" data-truck-acceptance-fleet-error role="status"></p>
+          </fieldset>` : `
+          <div class="bg-slate-800 border border-slate-700 rounded-xl p-3 text-sm">
+            <div class="text-slate-400">${escapeHtml(fleetLabel)}</div>
+            <div class="font-semibold">${escapeHtml(savedFleetLabel || '—')}</div>
+          </div>`}
+
         <div class="bg-slate-800 border border-slate-700 rounded-xl p-3">
           <h3 class="font-semibold mb-3">${tx('truck_acceptance.tire_pressure', 'Padangų slėgiai')}</h3>
 
@@ -2066,14 +2136,11 @@ window.addEventListener('resize', () => {
 
     instructionModalFooter.innerHTML = '';
 
-    const effectiveReviewStatus = String(
-      review?.status ||
-      report?.status ||
-      task.status ||
-      'pending'
-    ).toLowerCase();
-
-    const reviewLocked = ['approved', 'needs_changes', 'rejected', 'done'].includes(effectiveReviewStatus);
+    for (const radio of instructionModalBody.querySelectorAll('input[name="truckAcceptanceFleet"]')) {
+      radio.addEventListener('change', () => {
+        instructionModalBody.querySelector('[data-truck-acceptance-fleet-error]').textContent = '';
+      });
+    }
 
     const reviewStatusLabel =
       effectiveReviewStatus === 'approved' || effectiveReviewStatus === 'done'
@@ -2403,7 +2470,7 @@ window.addEventListener('resize', () => {
                 border-collapse: collapse;
                 margin-bottom: 14px;
                 table-layout: fixed;
-                
+
               }
 
               td,
@@ -2653,9 +2720,9 @@ window.addEventListener('resize', () => {
                 width: 100%;
                 border-collapse: collapse;
                 table-layout: fixed;
-                
+
                 break-inside: avoid-page;
-              
+
                 page-break-inside: avoid;
                 break-inside: avoid-page;
               }
@@ -3043,7 +3110,7 @@ window.addEventListener('resize', () => {
                   page-break-inside: avoid;
                 }
               }
-            
+
               /* GBY footer border fix */
               .generated-footer {
                 border-top: 0 !important;
@@ -3096,6 +3163,10 @@ window.addEventListener('resize', () => {
                 <div class="box">
                   <div class="label">${pdfEscape(trailerTypeLabel)}</div>
                   <div class="value">${pdfValue(report.trailer_type)}</div>
+                </div>
+                <div class="box">
+                  <div class="label">${pdfEscape(fleetLabel)}</div>
+                  <div class="value">${pdfValue(savedFleetLabel)}</div>
                 </div>
               </div>
 
@@ -3383,7 +3454,9 @@ window.addEventListener('resize', () => {
       .from('tasks')
       .update(patch)
       .eq('id', taskId)
-      .eq('transport_mode', transportMode);
+      .eq('transport_mode', transportMode)
+      .select('id')
+      .single();
 
     if (error) {
       console.error('Task update error:', error);
@@ -3404,10 +3477,59 @@ window.addEventListener('resize', () => {
     return true;
   }
 
+  async function editTaskSheets(task) {
+    if (role !== 'admin' || !taskSheetsDialog || taskSheetsDialog.open || !taskSheetsUrl) return;
+
+    taskSheetsUrl.value = task.spreadsheetId && task.worksheetGid != null
+      ? `https://docs.google.com/spreadsheets/d/${task.spreadsheetId}/edit#gid=${task.worksheetGid}`
+      : '';
+    taskSheetsUrl.setCustomValidity('');
+    taskSheetsDialog.returnValue = '';
+
+    taskSheetsDialog.addEventListener('close', async () => {
+      if (taskSheetsDialog.returnValue !== 'save') return;
+      const source = parseTaskSheetsLink(taskSheetsUrl.value.trim());
+      const spreadsheetId = source?.spreadsheetId ?? null;
+      const gid = source?.gid ?? null;
+      if (spreadsheetId !== (task.spreadsheetId ?? null) || gid !== (task.worksheetGid ?? null)) {
+        await updateTask(task.id, { google_spreadsheet_id: spreadsheetId, google_worksheet_gid: gid });
+      }
+    }, { once: true });
+
+    taskSheetsDialog.showModal();
+  }
+
+  function parseTaskSheetsLink(value) {
+    try {
+      const url = new URL(value);
+      if (url.origin !== 'https://docs.google.com' || url.username || url.password) return null;
+      const spreadsheetId = url.pathname.match(/^\/spreadsheets\/(?:u\/\d+\/)?d\/([\w-]{1,256})(?:\/|$)/)?.[1];
+      const gid = new URLSearchParams(url.hash.slice(1)).get('gid') ?? url.searchParams.get('gid');
+      if (!spreadsheetId || !gid || !/^\d{1,10}$/.test(gid)) return null;
+      return { spreadsheetId, gid: String(Number(gid)) };
+    } catch {
+      return null;
+    }
+  }
+
+  taskSheetsUrl?.addEventListener('input', () => taskSheetsUrl.setCustomValidity(''));
+  taskSheetsDialog?.querySelector('form')?.addEventListener('submit', event => {
+    const url = taskSheetsUrl.value.trim();
+    if (event.submitter?.value !== 'save' || !url || parseTaskSheetsLink(url)) return;
+
+    event.preventDefault();
+    taskSheetsUrl.setCustomValidity(tx('tasks.sheets_invalid', 'Įveskite atsakymų lapo nuorodą su „gid“.'));
+    taskSheetsUrl.reportValidity();
+  });
+
   async function approveTest(task) {
+    if (!canApprove || task.status === 'done' || task.quizId || !getInstructionById(task.instrId)?.test) return;
+    const approvalPrompt = task.testSubmittedAt
+      ? tx('tasks.approve_test_confirm', 'Ar tikrai patvirtinti testą?')
+      : tx('tasks.approve_test_unmarked', 'Vairuotojas dar nepažymėjo, kad išsprendė testą. Ar patvirtinti pagal patikrintą rezultatą?');
     const confirmed = await confirmModal({
       title: tx('tasks.approve_test', 'Patvirtinti testą'),
-      message: `${tx('tasks.approve_test_confirm', 'Ar tikrai patvirtinti testą?')}\n\n${tx('tasks.task', 'Užduotis')}: ${task.title}`,
+      message: `${approvalPrompt}\n\n${tx('tasks.task', 'Užduotis')}: ${task.title}`,
       confirmText: tx('tasks.next', 'Toliau'),
       cancelText: tx('tasks.cancel', 'Atsaukti'),
       type: 'success'
@@ -3416,7 +3538,7 @@ window.addEventListener('resize', () => {
     if (!confirmed) return;
 
     const result = await approveTestModal({
-      score: task.score || '',
+      score: task.googleResultScore ?? task.score,
       comment: task.instructorComment || ''
     });
 
@@ -3447,7 +3569,7 @@ window.addEventListener('resize', () => {
   async function unapproveTask(task) {
     const confirmed = await confirmModal({
       title: tx('tasks.undo_approval_title', 'Atšaukti patvirtinimą'),
-      message: `${tx('tasks.undo_approval_confirm', 'Ar tikrai atšaukti testo patvirtinimą?')}\n\n${tx('tasks.task', 'Užduotis')}: ${task.title}\n\n${tx('tasks.undo_approval_note', 'Užduotis grįš į būseną „Reikia patvirtinti“.')}`,
+      message: `${tx('tasks.undo_approval_confirm', 'Ar tikrai atšaukti testo patvirtinimą?')}\n\n${tx('tasks.task', 'Užduotis')}: ${task.title}\n\n${tx('tasks.undo_approval_note', 'Užduotis vėl bus neužbaigta.')}`,
       confirmText: tx('tasks.undo_approval', 'Atšaukti patvirtinimą'),
       cancelText: tx('tasks.no', 'Ne'),
       type: 'danger'
@@ -3470,7 +3592,7 @@ window.addEventListener('resize', () => {
       showModal({
         type: 'success',
         title: tx('tasks.approval_cancelled_title', 'Patvirtinimas atšauktas'),
-        message: tx('tasks.approval_cancelled_message', 'Testo patvirtinimas atšauktas. Užduotis vėl laukia patvirtinimo.')
+        message: tx('tasks.approval_cancelled_message', 'Testo patvirtinimas atšauktas. Užduotis vėl neužbaigta.')
       });
     }
   }
@@ -3486,6 +3608,32 @@ window.addEventListener('resize', () => {
     instructionModalTitle.textContent = instr?.title || tx('tasks.instruction', 'Instrukcija');
     instructionModalBody.innerHTML = renderInstructionContent(instr);
     instructionModalFooter.innerHTML = '';
+
+    if (task.quizId) {
+      const quizPanel = document.createElement('section');
+      quizPanel.className = 'mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-blue-500/60 bg-blue-950 p-3';
+      const quizInfo = document.createElement('div');
+      const quizHeading = document.createElement('h3');
+      quizHeading.className = 'font-semibold';
+      quizHeading.textContent = tx('tasks.quiz_required', 'Privalomas testas');
+      const quizDetail = document.createElement('p');
+      quizDetail.className = 'text-sm text-slate-300';
+      quizDetail.textContent = task.done
+        ? `${tx('tasks.quiz_result', 'Testo rezultatas')} ${task.score}`
+        : tx('tasks.quiz_required_help', 'Pateikus testo atsakymus, užduotis bus pažymėta kaip atlikta.');
+      quizInfo.append(quizHeading, quizDetail);
+      const quizButton = document.createElement('button');
+      quizButton.type = 'button';
+      quizButton.className = 'bg-blue-600 px-4 py-2 rounded';
+      quizButton.textContent = taskQuizAction(task);
+      quizButton.addEventListener('click', () => {
+        void taskQuizzes.open(task.id);
+      });
+      quizPanel.append(quizInfo, quizButton);
+      instructionModalBody.prepend(quizPanel);
+      instructionModal.classList.remove('hidden');
+      return;
+    }
 
     if (task.status !== 'done') {
       if (isDriverRole) {
@@ -3588,23 +3736,15 @@ window.addEventListener('resize', () => {
       }
 
       if (canApprove && instr?.test) {
-        if (task.testSubmittedAt) {
-          const approveBtn = document.createElement('button');
-          approveBtn.className = 'bg-orange-600 hover:bg-orange-700 px-4 py-2 rounded';
-          approveBtn.textContent = tx('tasks.approve_test', 'Patvirtinti testą');
-
-          approveBtn.onclick = async () => {
-            await approveTest(task);
-            closeTaskModal();
-          };
-
-          instructionModalFooter.appendChild(approveBtn);
-        } else {
-          const waiting = document.createElement('div');
-          waiting.className = 'text-slate-300';
-          waiting.textContent = tx('tasks.driver_not_submitted_test', 'Vairuotojas dar nepateikė testo.');
-          instructionModalFooter.appendChild(waiting);
-        }
+        const approveBtn = document.createElement('button');
+        approveBtn.type = 'button';
+        approveBtn.className = 'bg-orange-600 hover:bg-orange-700 px-4 py-2 rounded';
+        approveBtn.textContent = tx('tasks.approve_test', 'Patvirtinti testą');
+        approveBtn.onclick = async () => {
+          await approveTest(task);
+          closeTaskModal();
+        };
+        instructionModalFooter.appendChild(approveBtn);
       }
     } else if (canApprove && instr?.test) {
       const unapproveBtn = document.createElement('button');
@@ -3750,8 +3890,9 @@ window.addEventListener('resize', () => {
     const title = document.getElementById('taskTitle')?.value?.trim() || '';
     const desc = document.getElementById('taskDesc')?.value?.trim() || '';
     const taskType = taskTypeSelect?.value || 'standard';
-    const statusValue = document.getElementById('taskStatus')?.value || 'pending';
-    const done = statusValue === 'done' || statusValue === 'completed';
+    const statusValue = taskStatusSelect?.value || 'pending';
+    const quizId = taskType === 'standard' ? taskQuizSelect?.value : '';
+    const done = !quizId && (statusValue === 'done' || statusValue === 'completed');
     const instrId = document.getElementById('taskInstr')?.value || '';
     const selectedInstr = getInstructionById(instrId);
     const selectedUserValues = getSelectedTaskUserValues();
@@ -3819,6 +3960,8 @@ window.addEventListener('resize', () => {
           title,
           description: desc || null,
           status: done ? 'done' : 'pending',
+          ...(!quizId && statusValue === 'approval' ? { review_requested: true } : {}),
+          ...(quizId ? { quiz_id: quizId } : {}),
           driver_id: driver.id,
           instruction_id: instrId,
           group_id: groupId,
@@ -3870,6 +4013,10 @@ window.addEventListener('resize', () => {
     if (taskTitleInput) taskTitleInput.value = '';
     if (taskDescInput) taskDescInput.value = '';
     if (taskInstrInput) taskInstrInput.value = '';
+    if (taskQuizSelect) {
+      taskQuizSelect.value = '';
+      updateQuizChoice();
+    }
 
     await loadTasks();
     initFilters();
@@ -3897,7 +4044,17 @@ window.addEventListener('resize', () => {
     fillTaskUsers();
   });
 
+  function updateQuizChoice() {
+    const standard = taskTypeSelect.value === 'standard';
+    taskQuizSelect.disabled = !standard;
+    if (taskStatusSelect) {
+      taskStatusSelect.disabled = !standard || Boolean(taskQuizSelect.value);
+      if (taskStatusSelect.disabled) taskStatusSelect.value = 'pending';
+    }
+  }
+  taskQuizSelect?.addEventListener('change', updateQuizChoice);
   taskTypeSelect?.addEventListener('change', () => {
+    updateQuizChoice();
     fillTaskUsers();
     fillTaskInstructionOptions();
   });
@@ -3941,11 +4098,17 @@ window.addEventListener('resize', () => {
     }
   });
   table.addEventListener('click', async event => {
+    const quizBtn = event.target.closest('.open-task-quiz');
+    if (quizBtn) {
+      await taskQuizzes.open(quizBtn.dataset.id);
+      return;
+    }
     const loadingSchemeBtn = event.target.closest('.open-loading-scheme');
     const truckAcceptanceBtn = event.target.closest('.open-truck-acceptance');
     const openBtn = event.target.closest('.instr-open-btn');
     const approveBtn = event.target.closest('.approve-test-btn');
     const unapproveBtn = event.target.closest('.unapprove-btn');
+    const sheetsBtn = event.target.closest('.task-sheets-btn');
     const deleteBtn = event.target.closest('.delete-btn');
 
     const id =
@@ -3954,6 +4117,7 @@ window.addEventListener('resize', () => {
       openBtn?.dataset.id ||
       approveBtn?.dataset.id ||
       unapproveBtn?.dataset.id ||
+      sheetsBtn?.dataset.id ||
       deleteBtn?.dataset.id;
 
     if (!id) return;
@@ -3961,6 +4125,11 @@ window.addEventListener('resize', () => {
     const task = tasks.find(item => String(item.id) === String(id));
 
     if (!task) return;
+
+    if (sheetsBtn) {
+      await editTaskSheets(task);
+      return;
+    }
 
     if (loadingSchemeBtn) {
       await openLoadingSchemeModal(id);
@@ -4048,7 +4217,20 @@ window.addEventListener('resize', () => {
     `;
   }
 
+  function taskQuizAction(task) {
+    if (task.done) return tx('tasks.quiz_result', 'Testo rezultatas');
+    return isDriverRole
+      ? tx('tasks.quiz_start', 'Spręsti testą')
+      : tx('tasks.quiz_preview', 'Peržiūrėti testą');
+  }
+
   function renderActionsCell(task, instruction, done) {
+    if (task.quizId) {
+      return `<button type="button" class="open-task-quiz bg-blue-600 hover:bg-blue-700 px-3 py-1 rounded text-xs" data-id="${task.id}">
+        ${escapeHtml(taskQuizAction(task))}
+      </button>
+      ${role === 'admin' ? `<button class="delete-btn text-red-400 text-xs ml-2" data-id="${task.id}">✖</button>` : ''}`;
+    }
     if (task.taskType === 'truck_acceptance_review') {
       return `
         <button class="open-truck-acceptance bg-blue-600 hover:bg-blue-700 px-3 py-1 rounded text-xs" data-id="${task.id}">
@@ -4096,10 +4278,8 @@ window.addEventListener('resize', () => {
                     ? `<span class="text-slate-300 text-xs">${tx('tasks.waiting_for_approval', 'Laukia patvirtinimo')}</span>`
                     : `<button class="instr-open-btn bg-blue-600 px-3 py-1 rounded text-xs" data-id="${task.id}">${tx('tasks.test', 'Testas')}</button>`)
                 : `<button class="instr-open-btn bg-slate-700 px-3 py-1 rounded text-xs" data-id="${task.id}">${tx('tasks.view', 'Peržiūrėti')}</button>`)
-            : (instruction?.test
-                ? (task.testSubmittedAt
-                    ? `<button class="approve-test-btn bg-orange-600 hover:bg-orange-700 px-3 py-1 rounded text-xs" data-id="${task.id}">${tx('tasks.approve', 'Patvirtinti')}</button>`
-                    : `<span class="text-slate-400 text-xs">${tx('tasks.waiting_for_test', 'Laukia testo')}</span>`)
+            : (canApprove && instruction?.test
+                ? `<button type="button" class="approve-test-btn bg-orange-600 hover:bg-orange-700 px-3 py-1 rounded text-xs" data-id="${task.id}">${tx('tasks.approve', 'Patvirtinti')}</button>`
                 : `<span class="text-slate-400 text-xs">${tx('tasks.waiting_for_approval', 'Laukia patvirtinimo')}</span>`)
       }
 
@@ -4266,6 +4446,13 @@ window.addEventListener('resize', () => {
             <span class="px-2 py-1 rounded text-xs ${statusInfo.className}">
               ${escapeHtml(statusInfo.label)}
             </span>
+            ${task.quizId ? `<div class="mt-1 text-slate-300 text-xs">${done
+              ? escapeHtml(tx('tasks.quiz_result', 'Testo rezultatas') + ' ' + task.score)
+              : escapeHtml(tx('tasks.quiz_required', 'Privalomas testas'))}</div>` : ''}
+            ${task.googleResultAt ? `
+              <div class="mt-1 text-slate-300 text-xs">
+                ${escapeHtml(tx('tasks.sheets_result', 'Rezultatas iš „Google Sheets“'))}: ${escapeHtml(task.googleResultScore)}
+              </div>` : ''}
           </td>
 
           ${isDriverRole ? '' : `<td class="p-3 assigned-col">${escapeHtml(task.userLabel || '-')}</td>`}
@@ -4276,6 +4463,12 @@ window.addEventListener('resize', () => {
 
           <td class="p-3 text-right space-y-2">
             ${renderActionsCell(task, instruction, done)}
+            ${role === 'admin' && instruction?.test && !task.quizId ? `
+              <button type="button" class="task-sheets-btn text-xs text-blue-300 underline" data-id="${task.id}">
+                ${escapeHtml(task.worksheetGid != null
+                  ? tx('tasks.sheets_edit', 'Keisti „Google Sheets“')
+                  : tx('tasks.sheets_connect', 'Prijungti „Google Sheets“'))}
+              </button>` : ''}
           </td>
         </tr>
       `;

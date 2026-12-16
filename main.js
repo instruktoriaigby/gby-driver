@@ -5,6 +5,8 @@ import { initUzduotys } from './pages/js/uzduotys.js';
 import { initVilkikoPriemimas } from './pages/js/vilkiko-priemimas.js';
 import { initMasterDriver } from './pages/js/master-driver.js';
 import { initLogin } from './pages/js/login.js';
+import { initKelionesLapas } from './pages/js/keliones-lapas.js';
+import { initJourneyPayroll } from './pages/js/keliones-payroll.js';
 import { initI18n, applyTranslations, t } from './i18n.js';
 
 document.addEventListener('DOMContentLoaded', async () => {
@@ -20,7 +22,6 @@ document.addEventListener('DOMContentLoaded', async () => {
   const content = document.getElementById('content');
   const sidebar = document.getElementById('sidebar');
   const logoutBtn = document.getElementById('logoutBtn');
-
   let currentPage = 'dashboard';
   let currentUser = null;
   let currentProfile = null;
@@ -57,6 +58,11 @@ document.addEventListener('DOMContentLoaded', async () => {
   const MODE_STORAGE_KEY = 'gby_admin_transport_mode';
 
   const PAGE_ACCESS = {
+    'keliones-lapas': {
+      car_transporter: ['admin', 'driver', 'master_driver', 'instructor'],
+      truck: ['admin', 'truck_driver', 'truck_master_driver', 'truck_instructor']
+    },
+
     dashboard: {
       car_transporter: ['admin', 'driver', 'master_driver', 'instructor'],
       truck: ['admin', 'truck_driver', 'truck_master_driver', 'truck_instructor']
@@ -221,6 +227,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     const mode = getEffectiveTransportMode();
 
     if (!role) return false;
+    if (page === 'keliones-lapas' && currentProfile?.canApproveJourneyExpenses) return true;
 
     const config = PAGE_ACCESS[page];
 
@@ -234,6 +241,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   function getDefaultPageForCurrentUser() {
+    if (currentProfile?.canApproveJourneyExpenses && !isPageAllowed('dashboard')) return 'keliones-lapas';
     return 'dashboard';
   }
 
@@ -243,6 +251,31 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     return getDefaultPageForCurrentUser();
+  }
+
+  const isLinkId = value => /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(value || '');
+  const isPayrollLink = value => value === 'all' || isLinkId(value);
+
+  function getPageFromUrl() {
+    const params = new URLSearchParams(location.search);
+    if (isPayrollLink(params.get('journeyPayroll'))) return 'keliones-payroll';
+    if (isLinkId(params.get('journeyApproval'))) return 'keliones-lapas';
+    const page = params.get('page');
+    return page !== 'login' && Object.hasOwn(PAGE_ACCESS, page) ? page : getDefaultPageForCurrentUser();
+  }
+
+  function rememberPageInUrl(page) {
+    const url = new URL(location.href);
+    const params = url.searchParams;
+    if (page !== 'keliones-payroll' || !isPayrollLink(params.get('journeyPayroll'))) {
+      params.delete('journeyPayroll');
+    }
+    if (page !== 'keliones-lapas' || !isLinkId(params.get('journeyApproval'))) {
+      params.delete('journeyApproval');
+    }
+    if (page === 'dashboard' || params.has('journeyPayroll') || params.has('journeyApproval')) params.delete('page');
+    else params.set('page', page);
+    if (url.href !== location.href) history.replaceState(history.state, '', url.href);
   }
 
   function updateMobileNavScrollHint() {
@@ -409,6 +442,11 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (currentProfile?.is_active === false) {
       await forceLogoutBlockedUser(currentProfile);
       return;
+    }
+
+    if (!isPageAllowed('keliones-lapas')) {
+      const { data } = await supabase.rpc('journey_expense_approval_modes');
+      currentProfile.canApproveJourneyExpenses = Boolean(data?.length);
     }
   }
 
@@ -658,7 +696,14 @@ if (schemeSubtitle) {
     }
 
     const images = data || [];
+	console.log('DASHBOARD PARKAS:', transportMode);
+console.log('DASHBOARD DUOMENYS:', data);
+console.log('DASHBOARD KLAIDA:', error);
+console.log('DASHBOARD ELEMENTAS:', container);
 
+if (images.length > 0) {
+  console.log('DASHBOARD NUOTRAUKOS URL:', getDashboardImageUrl(images[0]));
+}
     if (!images.length) {
       container.innerHTML = `<div class="text-slate-400" data-i18n="dashboard.no_info">${t('dashboard.no_info') || 'Informacijos nėra.'}</div>`;
       return;
@@ -744,6 +789,14 @@ if (schemeSubtitle) {
         await renderDashboardImages();
         break;
 
+      case 'keliones-lapas':
+        await initKelionesLapas({ supabase, user: currentUser, profile: moduleProfile });
+        break;
+
+      case 'keliones-payroll':
+        await initJourneyPayroll(supabase, new URLSearchParams(location.search).get('journeyPayroll'));
+        break;
+
       case 'defektas':
         await initDefektas({
           supabase,
@@ -772,7 +825,8 @@ if (schemeSubtitle) {
         await initUzduotys({
           supabase,
           user: currentUser,
-          profile: moduleProfile
+          profile: moduleProfile,
+          onTasksChanged: updateTasksBadge
         });
         break;
 
@@ -809,7 +863,7 @@ if (schemeSubtitle) {
             }
 
             setTimeout(() => {
-              loadPage('dashboard');
+              loadPage(getPageFromUrl());
             }, 0);
           }
         });
@@ -863,6 +917,7 @@ if (schemeSubtitle) {
 
       const html = await res.text();
       content.innerHTML = html;
+      if (page !== 'login') rememberPageInUrl(page);
 
       await initPage(page);
 
@@ -919,20 +974,8 @@ if (schemeSubtitle) {
     const toggle = e.target.closest('#toggleSidebar');
 
     if (toggle && sidebar) {
-      const labels = document.querySelectorAll('.label');
-      const logoText = document.getElementById('logoText');
-
-      const collapsed = sidebar.classList.contains('w-20');
-
-      if (collapsed) {
-        sidebar.classList.replace('w-20', 'w-64');
-        labels.forEach(label => label.classList.remove('hidden'));
-        logoText?.classList.remove('hidden');
-      } else {
-        sidebar.classList.replace('w-64', 'w-20');
-        labels.forEach(label => label.classList.add('hidden'));
-        logoText?.classList.add('hidden');
-      }
+      const collapsed = sidebar.toggleAttribute('data-collapsed');
+      toggle.setAttribute('aria-expanded', String(!collapsed));
     }
   });
 
@@ -981,7 +1024,7 @@ if (schemeSubtitle) {
   updateShellByAuth();
   applyTranslations();
 
-  await loadPage(currentUser ? 'dashboard' : 'login');
+  await loadPage(currentUser ? getPageFromUrl() : 'login');
 
   setTimeout(updateMobileNavScrollHint, 300);
 });

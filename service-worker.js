@@ -1,8 +1,9 @@
-const CACHE_NAME = 'gby-driver-v50';
+const CACHE_NAME = 'gby-driver-v159';
 
 const STATIC_ASSETS = [
   '/',
   '/index.html',
+  '/styles.css',
   '/main.js',
   '/i18n.js',
   '/manifest.json',
@@ -11,12 +12,31 @@ const STATIC_ASSETS = [
   '/pages/defektas.html',
   '/pages/instrukcijos.html',
   '/pages/uzduotys.html',
+  '/pages/vilkiko-priemimas.html',
+  '/pages/js/vilkiko-priemimas.js',
+  '/pages/js/truck-acceptance-history.js',
+  '/pages/js/uzduotys.js',
+  '/pages/js/task-quizzes.js',
   '/pages/keliones-lapas.html',
+  '/pages/keliones-payroll.html',
   '/pages/js/keliones-lapas.js',
+  '/pages/js/keliones-dossier.js',
+  '/pages/js/keliones-office.js',
+  '/pages/js/keliones-rating.js',
+  '/pages/js/keliones-order-file.js',
+  '/pages/js/keliones-incident-files.js',
+  '/pages/js/keliones-incident-warnings.js',
+  '/pages/js/keliones-accounting.js',
+  '/pages/js/keliones-payroll.js',
+  '/pages/js/keliones-payroll-workbook.js',
   '/pages/js/keliones-pdf.js',
+  '/pages/js/keliones-metrics.js',
   '/pages/js/report-photos.js',
   '/assets/gby-letterhead-logo.png',
+  '/assets/gby-letterhead-footer.png',
   '/pages/nustatymai.html',
+  '/pages/js/nustatymai.js',
+  '/pages/js/journey-approval-contacts.js',
   '/locales/lt.json',
   '/locales/en.json',
   '/locales/ru.json',
@@ -32,7 +52,7 @@ const STATIC_ASSETS = [
 self.addEventListener('install', event => {
   event.waitUntil(
     caches.open(CACHE_NAME)
-      .then(cache => cache.addAll(STATIC_ASSETS))
+      .then(cache => cache.addAll(STATIC_ASSETS.map(path => new Request(path, { cache: 'reload' }))))
       .catch(error => {
         console.warn('Cache install skipped:', error);
       })

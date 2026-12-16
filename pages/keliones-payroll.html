@@ -1,0 +1,39 @@
+<section class="mx-auto max-w-6xl space-y-4">
+  <h1 class="text-2xl font-semibold">Uždarytų reisų ataskaitos</h1>
+  <p id="payrollStatus" role="status" aria-live="polite" class="text-slate-300">Kraunama…</p>
+  <ul id="payrollHistory" class="space-y-2"></ul>
+  <div id="payrollLink" hidden>
+    <div class="flex flex-wrap gap-2">
+      <button id="payrollExport" class="rounded-lg bg-teal-700 px-4 py-2" type="button" hidden>Atsisiųsti pildymo lentelę (.xlsx)</button>
+      <button id="payrollImport" class="rounded-lg bg-slate-700 px-4 py-2" type="button" hidden>Importuoti užpildytą lentelę</button>
+      <button id="payrollAccountingCsv" class="rounded-lg bg-teal-700 px-4 py-2" type="button" hidden>Atsisiųsti CSV buhalterijai</button>
+      <input id="payrollFile" type="file" accept=".xlsx" hidden>
+      <button id="payrollRefresh" class="rounded-lg bg-slate-700 px-4 py-2" type="button">Atnaujinti būseną</button>
+      <a id="payrollBack" class="rounded-lg bg-slate-700 px-4 py-2">Ataskaitų paketai</a>
+    </div>
+  </div>
+  <div id="payrollValues" class="space-y-4" hidden>
+    <div class="overflow-x-auto rounded-lg border border-slate-700">
+      <table class="w-full text-left text-sm">
+        <thead class="bg-slate-800">
+          <tr id="payrollColumns"></tr>
+        </thead>
+        <tbody id="payrollTrips"></tbody>
+      </table>
+    </div>
+  </div>
+  <form id="payrollSubmitImport" hidden>
+    <div class="flex flex-wrap gap-2">
+      <button type="submit" class="rounded-lg bg-teal-700 px-4 py-2">Pateikti sistemoje</button>
+      <button id="payrollCancelImport" type="button" class="rounded-lg bg-slate-700 px-4 py-2">Atšaukti peržiūrą</button>
+    </div>
+  </form>
+  <form id="payrollSend" class="space-y-3 rounded-xl border border-slate-700 p-4" hidden>
+    <p id="payrollAttachments" class="text-sm text-slate-300"></p>
+    <label class="block">Gavėjų el. pašto adresai
+      <input id="payrollRecipients" type="email" multiple required maxlength="2550" class="mt-1 block w-full rounded-lg border border-slate-600 bg-slate-800 p-2" placeholder="Adresus atskirkite kableliais">
+    </label>
+    <button type="submit" class="rounded-lg bg-teal-700 px-4 py-2">Patvirtinti siuntimą el. paštu</button>
+    <ul id="payrollMailStatus" class="space-y-1 text-sm text-slate-300"></ul>
+  </form>
+</section>

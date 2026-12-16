@@ -29,6 +29,39 @@
     </div>
   </div>
 
+  <details id="taskQuizBuilder" class="hidden bg-slate-900 p-4 rounded-xl border border-slate-700 mb-4">
+    <summary class="cursor-pointer font-semibold">Testų kūrimas</summary>
+    <form class="mt-4 space-y-4">
+      <div class="flex flex-wrap items-end gap-2">
+        <label class="block">Išsaugotas testas
+          <select name="quizSource" class="block w-full p-2 rounded-lg bg-slate-800 border border-slate-600"></select>
+        </label>
+        <button type="button" data-quiz-copy class="rounded-lg bg-slate-700 px-3 py-2" disabled>Kurti kopiją</button>
+        <button type="button" data-quiz-delete class="rounded-lg border border-red-500 px-3 py-2 text-red-300 disabled:opacity-50" disabled>Ištrinti testą</button>
+      </div>
+      <label class="block">Testo pavadinimas
+        <input name="quizTitle" required maxlength="150" class="block w-full p-2 rounded-lg bg-slate-800 border border-slate-600">
+      </label>
+      <div data-quiz-questions class="space-y-4"></div>
+      <button type="button" data-quiz-add class="rounded-lg bg-slate-700 px-3 py-2">Pridėti klausimą</button>
+      <button type="submit" class="rounded-lg bg-purple-600 px-3 py-2">Išsaugoti testą</button>
+      <p data-quiz-status role="status" aria-live="polite"></p>
+    </form>
+  </details>
+
+  <details id="taskQuizRegister" class="hidden bg-slate-900 p-4 rounded-xl border border-slate-700 mb-4">
+    <summary class="cursor-pointer font-semibold">Testų rezultatų registras</summary>
+    <div class="mt-3 overflow-x-auto">
+      <table class="w-full text-sm text-left">
+        <thead><tr><th class="p-2">Vairuotojas</th><th class="p-2">Testas</th><th class="p-2">Pateikimo data</th><th class="p-2">Rezultatas</th></tr></thead>
+        <tbody data-quiz-results></tbody>
+      </table>
+    </div>
+    <button type="button" data-quiz-prev class="rounded-lg bg-slate-700 px-3 py-2" disabled>Ankstesnis</button>
+    <button type="button" data-quiz-next class="rounded-lg bg-slate-700 px-3 py-2" disabled>Kitas</button>
+    <p data-quiz-status role="status" aria-live="polite"></p>
+  </details>
+
   <div
     id="taskCreateBlock"
     class="bg-slate-900 p-4 rounded-xl border border-slate-700 mb-6"
@@ -64,6 +97,7 @@
         class="p-3 bg-slate-800 rounded-xl w-full border border-slate-700"
       >
         <option value="pending" data-i18n="tasks.waiting">Laukiama</option>
+        <option value="approval" data-i18n="tasks.needs_approval">Reikia patvirtinti</option>
         <option value="done" data-i18n="tasks.done">Įvykdyta</option>
       </select>
 
@@ -85,6 +119,12 @@
 
     </div>
 
+    <label id="taskQuizChoice" class="hidden mt-3 block"><span data-i18n="tasks.quiz_confirmation">Užduoties patvirtinimas testu</span>
+      <select id="taskQuizSelect" class="block w-full p-3 rounded-xl bg-slate-800 border border-slate-700">
+        <option value="">Be vidinio testo</option>
+      </select>
+    </label>
+
     <textarea
       id="taskDesc"
       rows="3"
@@ -102,6 +142,30 @@
       Pridėti užduotį
     </button>
   </div>
+
+  <dialog id="taskQuizDialog" class="m-auto w-[calc(100%-2rem)] max-w-2xl max-h-[90vh] overflow-y-auto rounded-xl border border-slate-700 bg-slate-900 p-5 text-white backdrop:bg-black/70" aria-labelledby="taskQuizTitle">
+    <div class="flex items-start justify-between gap-4">
+      <h2 id="taskQuizTitle" class="text-xl font-semibold">Testas</h2>
+      <button type="button" data-quiz-close class="rounded-lg bg-slate-700 px-3 py-2">Uždaryti</button>
+    </div>
+    <form class="mt-4 space-y-4">
+      <div data-quiz-questions class="space-y-4"></div>
+      <button type="submit" class="rounded-lg bg-purple-600 px-3 py-2" data-i18n="tasks.quiz_submit" hidden>Pateikti testą ir užbaigti užduotį</button>
+      <p data-quiz-status role="status" aria-live="polite"></p>
+    </form>
+  </dialog>
+
+  <dialog id="taskSheetsDialog" class="m-auto w-[calc(100%-2rem)] max-w-lg rounded-xl border border-slate-700 bg-slate-900 p-5 text-white backdrop:bg-black/70">
+    <form method="dialog">
+      <label for="taskSheetsUrl" class="block font-semibold" data-i18n="tasks.sheets_url">„Google Sheets“ atsakymų lapo nuoroda</label>
+      <input id="taskSheetsUrl" type="url" maxlength="1024" autocomplete="off" class="mt-2 w-full rounded-lg border border-slate-700 bg-slate-800 p-3">
+      <p class="mt-2 text-sm text-slate-300" data-i18n="tasks.sheets_help">Atidarykite atsakymų lapą ir nukopijuokite naršyklės adresą su „gid“. Norėdami atsieti, išvalykite nuorodą.</p>
+      <div class="mt-4 flex justify-end gap-2">
+        <button type="submit" value="cancel" formnovalidate class="rounded-lg bg-slate-700 px-4 py-2" data-i18n="tasks.cancel">Atšaukti</button>
+        <button type="submit" value="save" class="rounded-lg bg-purple-600 px-4 py-2" data-i18n="tasks.sheets_save">Išsaugoti</button>
+      </div>
+    </form>
+  </dialog>
 
   <div class="bg-slate-900 p-4 rounded-xl border border-slate-700 mb-4">
     <div class="grid grid-cols-1 md:grid-cols-4 gap-3">
@@ -121,6 +185,7 @@
       >
         <option value="all" data-i18n="tasks.all_statuses">Visi statusai</option>
         <option value="pending" data-i18n="tasks.waiting">Laukiama</option>
+        <option value="approval" data-i18n="tasks.needs_approval">Reikia patvirtinti</option>
         <option value="done" data-i18n="tasks.done">Įvykdyta</option>
       </select>
 

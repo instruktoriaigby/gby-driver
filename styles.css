@@ -90,12 +90,19 @@ textarea {
   }
 }
 
-/* Desktop keeps old sidebar behavior */
 @media (min-width: 768px) {
-  #sidebar.w-20 .nav-btn {
-    text-align: center !important;
-    padding-left: 8px !important;
-    padding-right: 8px !important;
+  #sidebar[data-collapsed] {
+    width: 4rem;
+  }
+
+  #sidebar[data-collapsed] .sidebar-heading {
+    justify-content: center;
+    padding-inline: 0;
+  }
+
+  #sidebar[data-collapsed] #logoText,
+  #sidebar[data-collapsed] #sidebarNavigation {
+    display: none;
   }
 }
 /* Instruction cards, videos and links mobile fix */
@@ -375,4 +382,154 @@ textarea {
   .drive-video-desktop {
     display: none;
   }
+}
+
+.journey-card {
+  padding: 1rem;
+  border: 1px solid #334155;
+  border-radius: 1rem;
+  background: #1e293b;
+}
+
+#journeyPage [data-journey-tone="trip"] {
+  --journey-accent: #60a5fa;
+  --journey-title: #bfdbfe;
+  --journey-edge: #365578;
+  --journey-surface: #16263e;
+}
+
+#journeyPage [data-journey-tone="rating"] {
+  --journey-accent: #a78bfa;
+  --journey-title: #ddd6fe;
+  --journey-edge: #574878;
+  --journey-surface: #241e39;
+}
+
+#journeyPage [data-journey-tone="money"] {
+  --journey-accent: #2dd4bf;
+  --journey-title: #99f6e4;
+  --journey-edge: #315d5e;
+  --journey-surface: #142d35;
+}
+
+#journeyPage [data-journey-tone="finish"] {
+  --journey-accent: #fbbf24;
+  --journey-title: #fde68a;
+  --journey-edge: #715729;
+  --journey-surface: #33291c;
+}
+
+#journeyPage [data-journey-tone="incident"] {
+  --journey-accent: #fb7185;
+  --journey-title: #fecdd3;
+  --journey-edge: #694353;
+  --journey-surface: #312232;
+}
+
+#journeyPage .journey-card[data-journey-tone] {
+  padding: clamp(1rem, 2vw, 1.5rem);
+  border-color: var(--journey-edge);
+  border-inline-start: 0.3rem solid var(--journey-accent);
+  background: var(--journey-surface);
+}
+
+#journeyPage .journey-card[data-journey-tone] > :is(h2, summary, .journey-section-heading) {
+  color: var(--journey-title);
+  font-size: 1.25rem;
+  line-height: 1.75rem;
+  font-weight: 600;
+}
+
+#journeyPage :is(.journey-card:not(details), details.journey-card[open])[data-journey-tone] > :is(h2, summary, .journey-section-heading) {
+  padding-block-end: 0.75rem;
+  border-block-end: 1px solid var(--journey-edge);
+}
+
+#journeyShortcuts [data-journey-tone] {
+  border-color: var(--journey-edge);
+  background: var(--journey-surface);
+  color: var(--journey-title);
+}
+
+#journeyShortcuts [data-journey-tone]:not(:disabled):hover {
+  border-color: var(--journey-accent);
+}
+
+#journeyFinish button.journey-primary {
+  background: var(--journey-accent);
+  color: #281c08;
+}
+
+#journeyFinish button.journey-primary:not(:disabled):hover {
+  background: var(--journey-title);
+}
+
+#journeyExpenseForm {
+  padding-block-start: 1rem;
+  border-block-start: 1px solid var(--journey-edge);
+}
+
+.journey-field {
+  display: grid;
+  gap: 0.375rem;
+  min-width: 0;
+  font-size: 0.875rem;
+}
+
+.journey-field input,
+.journey-field select {
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid #64748b;
+  border-radius: 0.625rem;
+  background: #0f172a;
+  color: #f8fafc;
+  color-scheme: dark;
+  font-size: 1rem;
+}
+
+.journey-field input[readonly] {
+  background: #334155;
+}
+
+.journey-primary,
+.journey-secondary {
+  min-height: 2.75rem;
+  padding: 0.5rem 1rem;
+  border: 1px solid transparent;
+  border-radius: 0.625rem;
+  background: #0f766e;
+  color: #fff;
+  font-weight: 600;
+}
+
+.journey-secondary {
+  border-color: #64748b;
+  background: #334155;
+}
+
+#journeyPage [hidden] {
+  display: none !important;
+}
+
+#journeyExpenses,
+#journeyFinish {
+  scroll-margin-block-start: 1rem;
+}
+
+@media (max-width: 767px) {
+  #journeyExpenses,
+  #journeyFinish {
+    scroll-margin-block-start: 4.5rem;
+  }
+}
+
+#journeyPage :disabled {
+  opacity: 0.6;
+}
+
+#journeyPage :focus-visible {
+  outline: 2px solid #5eead4;
+  outline-offset: 2px;
 }

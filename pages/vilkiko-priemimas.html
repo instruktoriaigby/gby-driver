@@ -1,18 +1,38 @@
 <div class="w-full max-w-7xl mx-auto px-4 text-white">
 
-  <h1
+  <h1 id="truckAcceptanceFormTitle"
     class="text-xl sm:text-2xl font-semibold mb-2"
     data-i18n="truck_acceptance.title"
   >
     Vilkiko priėmimas ir kokybės įvertinimas
   </h1>
 
-  <p
+  <p id="truckAcceptanceFormSubtitle"
     class="text-slate-400 mb-6 text-sm sm:text-base"
     data-i18n="truck_acceptance.subtitle"
   >
     Užpildykite vilkiko priėmimo duomenis ir įvertinkite būklę prieš darbą.
   </p>
+
+  <details id="truckAcceptanceHistory" class="hidden mb-6 rounded-xl border border-slate-700 bg-slate-900 p-4" open>
+    <summary class="cursor-pointer text-lg font-semibold" data-i18n="truck_acceptance.history.title">Vilkikų patikrinimų istorija</summary>
+    <form class="mt-4 flex flex-wrap items-end gap-3">
+      <label class="block flex-1">
+        <span data-i18n="truck_acceptance.history.search">Vilkiko numeris arba vairuotojo vardas</span>
+        <input name="search" type="search" minlength="2" maxlength="120" required
+          class="mt-1 block w-full min-w-48 rounded-lg border border-slate-600 bg-slate-800 px-3 py-2">
+      </label>
+      <button type="submit" class="rounded-lg bg-blue-600 px-4 py-2" data-i18n="truck_acceptance.history.find">Ieškoti</button>
+    </form>
+    <p class="mt-3 text-sm text-slate-300" data-i18n="truck_acceptance.history.scale">Balai: Blokas 0, Įspėjimas 1, Gerai 2, Puikiai 3. Nevertintos eilutės į sumą neįtraukiamos.</p>
+    <p data-history-status role="status" aria-live="polite" class="mt-2 text-sm"></p>
+    <div data-history-results class="mt-3 space-y-3"></div>
+    <div data-history-pagination class="mt-3 flex flex-wrap items-center gap-2" hidden>
+      <button type="button" data-history-prev class="rounded-lg bg-slate-700 px-3 py-2 disabled:opacity-50" data-i18n="truck_acceptance.history.prev">Ankstesnis</button>
+      <span data-history-page class="text-sm"></span>
+      <button type="button" data-history-next class="rounded-lg bg-slate-700 px-3 py-2 disabled:opacity-50" data-i18n="truck_acceptance.history.next">Kitas</button>
+    </div>
+  </details>
 
   <form id="truckAcceptanceForm" class="space-y-6">
 

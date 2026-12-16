@@ -236,4 +236,89 @@
     ></div>
   </div>
 
+  <details id="staffAccountPanel" class="bg-slate-900/60 p-5 rounded-2xl border border-slate-800 mt-6" hidden>
+    <summary class="cursor-pointer text-lg font-semibold" data-i18n="staffAccounts.title">Nauja darbuotojo paskyra</summary>
+    <form class="mt-4 space-y-4">
+      <fieldset class="grid gap-4 sm:grid-cols-2 [&_input]:rounded-xl [&_input]:bg-slate-800 [&_input]:p-3 [&_select]:rounded-xl [&_select]:bg-slate-800 [&_select]:p-3">
+        <label class="grid gap-2">
+          <span data-i18n="staffAccounts.fullName">Vardas ir pavardė</span>
+          <input name="full_name" autocomplete="off" maxlength="150" required>
+        </label>
+        <label class="grid gap-2">
+          <span data-i18n="staffAccounts.email">El. paštas</span>
+          <input type="email" name="email" autocomplete="off" maxlength="254" required>
+        </label>
+        <label class="grid gap-2">
+          <span data-i18n="staffAccounts.hiredOn">Įdarbinimo data</span>
+          <input type="date" name="hired_on" required>
+        </label>
+        <label class="grid gap-2">
+          <span data-i18n="staffAccounts.role">Paskyros rolė</span>
+          <select name="role" required>
+            <option value="driver" data-i18n="staffAccounts.roles.driver">Autovežio vairuotojas</option>
+            <option value="master_driver" data-i18n="staffAccounts.roles.master_driver">Autovežių „Master Driver“</option>
+            <option value="instructor" data-i18n="staffAccounts.roles.instructor">Autovežių instruktorius</option>
+            <option value="truck_driver" data-i18n="staffAccounts.roles.truck_driver">Vilkiko vairuotojas</option>
+            <option value="truck_master_driver" data-i18n="staffAccounts.roles.truck_master_driver">Vilkikų „Master Driver“</option>
+            <option value="truck_instructor" data-i18n="staffAccounts.roles.truck_instructor">Vilkikų instruktorius</option>
+          </select>
+        </label>
+        <label class="grid gap-2">
+          <span data-i18n="staffAccounts.password">Pradinis slaptažodis</span>
+          <input type="password" name="password" autocomplete="new-password" minlength="8" maxlength="72" required>
+        </label>
+        <label class="grid gap-2">
+          <span data-i18n="staffAccounts.language">Kalba</span>
+          <select name="lang" required>
+            <option value="lt">Lietuvių</option>
+            <option value="en">English</option>
+            <option value="ru">Русский</option>
+          </select>
+        </label>
+        <div class="self-end">
+          <button type="submit" class="px-4 py-3 rounded-xl bg-green-600 hover:bg-green-700 disabled:opacity-60"
+            data-i18n="staffAccounts.submit">Sukurti paskyrą</button>
+        </div>
+      </fieldset>
+      <p role="status" class="text-sm text-slate-300"></p>
+    </form>
+  </details>
+
+  <details id="journeyApprovalContacts" class="bg-slate-900/60 p-5 rounded-2xl border border-slate-800 mt-6" hidden>
+    <summary class="cursor-pointer text-lg font-semibold" data-i18n="trip.approvalMail.title">Kelionės lapo instruktorių priskyrimas</summary>
+    <form id="journeyApprovalContactForm" class="mt-4 space-y-4">
+      <fieldset id="journeyApprovalContactFields" class="grid gap-4 sm:grid-cols-2" disabled>
+        <label class="grid gap-2">
+          <span data-i18n="trip.fleetFuel.assignment">Priskirti instruktorių</span>
+          <select name="scope" class="w-full p-3 bg-slate-800 rounded-xl border border-slate-700">
+            <option value="fleet" data-i18n="trip.fleetFuel.fleet">Visam parkui</option>
+            <option value="driver" data-i18n="trip.fleetFuel.driver">Atskiram vairuotojui</option>
+          </select>
+        </label>
+        <label class="grid gap-2" data-approval-driver hidden>
+          <span data-i18n="trip.driver">Vairuotojas</span>
+          <select name="driver" class="w-full p-3 bg-slate-800 rounded-xl border border-slate-700" required></select>
+        </label>
+        <label class="grid gap-2">
+          <span data-i18n="trip.approvalMail.instructor">Instruktorius baudoms ir reiso pradžiai</span>
+          <select name="instructor" class="w-full p-3 bg-slate-800 rounded-xl border border-slate-700"></select>
+        </label>
+      </fieldset>
+      <div class="flex flex-wrap items-end gap-2">
+        <label class="grid gap-2">
+          <span data-i18n="trip.fleet">Parkas</span>
+          <select name="fleet" class="w-full p-3 bg-slate-800 rounded-xl border border-slate-700">
+            <option value="car_transporter" data-i18n="trip.fleetNames.car_transporter">Autovežių parkas</option>
+            <option value="truck" data-i18n="trip.fleetNames.truck">Vilkikų parkas</option>
+          </select>
+        </label>
+        <button id="journeyApprovalContactSave" type="submit" class="px-4 py-3 rounded-xl bg-green-600 hover:bg-green-700 disabled:opacity-60" disabled
+          data-i18n="trip.approvalMail.save">Išsaugoti instruktorių</button>
+        <button id="journeyApprovalContactReload" type="button" class="px-4 py-3 rounded-xl bg-slate-800 border border-slate-700 hover:bg-slate-700"
+          data-i18n="trip.reports.reload">Atnaujinti sąrašą</button>
+      </div>
+      <p id="journeyApprovalContactStatus" role="status" class="text-sm text-slate-300"></p>
+    </form>
+  </details>
+
 </div>
