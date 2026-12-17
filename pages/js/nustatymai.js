@@ -66,6 +66,9 @@ export async function initNustatymai({ supabase, user, profile }) {
 
   const typeSelect = document.getElementById('typeSelect');
   const langSelect = document.getElementById('instrLang');
+  const instructionQuiz = document.getElementById('instructionQuiz');
+  const instructionTest = document.getElementById('test');
+  const quizStatus = document.getElementById('instructionQuizStatus');
   const blocks = document.querySelectorAll('.form-block');
   const instrList = document.getElementById('instrList');
   const instrSearch = document.getElementById('instrSearch');
@@ -89,6 +92,8 @@ export async function initNustatymai({ supabase, user, profile }) {
   }
 
   let instructions = [];
+  let instructionQuizzes = [];
+  let quizListFailed = false;
   let editInstructionId = localStorage.getItem('editInstructionId') || null;
 
   function getTranslation(key, fallback) {
@@ -144,6 +149,7 @@ export async function initNustatymai({ supabase, user, profile }) {
       transport_mode: row.transport_mode || 'car_transporter',
       video: row.video_url || '',
       test: row.test_url || '',
+      quizId: row.quiz_id || null,
       pdf: row.pdf_url || '',
       link: row.link_url || '',
       avoid: row.avoid_text || '',
@@ -180,6 +186,33 @@ export async function initNustatymai({ supabase, user, profile }) {
   }
 
   await loadInstructionsFromSupabase();
+  if (canManageInstructions) {
+    const { data, error } = await supabase.rpc('task_quiz_list', { p_mode: transportMode });
+    instructionQuizzes = data ?? [];
+    quizListFailed = Boolean(error);
+  }
+
+  function updateInstructionTestFields() {
+    const external = Boolean(instructionTest.value.trim());
+    instructionQuiz.disabled = quizListFailed || external;
+    instructionTest.disabled = Boolean(instructionQuiz.value);
+    const key = quizListFailed ? 'instruction_quiz_load_error'
+      : external || instructionQuiz.value ? 'instruction_one_test' : '';
+    quizStatus.hidden = !key;
+    quizStatus.textContent = key ? t('settings.' + key) : '';
+  }
+
+  function populateInstructionQuizzes(quizId) {
+    instructionQuiz.replaceChildren(new Option(t('settings.no_instruction_quiz'), ''), ...instructionQuizzes
+      .map(quiz => new Option(quiz.title, quiz.id)));
+    if (quizId && !instructionQuizzes.some(quiz => quiz.id === quizId)) {
+      instructionQuiz.add(new Option(t('settings.instruction_with_test'), quizId));
+    }
+    instructionQuiz.value = quizId || '';
+    updateInstructionTestFields();
+  }
+  instructionQuiz.addEventListener('change', updateInstructionTestFields);
+  instructionTest.addEventListener('input', updateInstructionTestFields);
 
   function fillSearchSuggestions() {
     if (!instrSearchList) return;
@@ -214,6 +247,7 @@ export async function initNustatymai({ supabase, user, profile }) {
       <div class="bg-slate-800 rounded-lg p-3 flex items-center justify-between" data-id="${escapeHtml(item.id)}">
         <div class="pr-4 min-w-0">
           <div class="font-semibold break-words">${escapeHtml(item.title)}</div>
+          ${item.quizId || item.test ? `<span class="text-xs text-teal-300">${escapeHtml(t('settings.instruction_with_test'))}</span>` : ''}
           <div class="text-sm text-slate-400 break-words">${escapeHtml(item.description || '')}</div>
           <div class="text-xs text-slate-500 mt-1 uppercase">
             ${escapeHtml(item.lang)} · ${escapeHtml(item.type)} · ${escapeHtml(getModeLabel(item.transport_mode))}
@@ -232,7 +266,8 @@ export async function initNustatymai({ supabase, user, profile }) {
     document.getElementById('title').value = '';
     document.getElementById('desc').value = '';
     document.getElementById('video').value = '';
-    document.getElementById('test').value = '';
+    instructionTest.value = '';
+    populateInstructionQuizzes(null);
     document.getElementById('pdf').value = '';
     document.getElementById('newsLink').value = '';
     document.getElementById('avoid').value = '';
@@ -261,6 +296,7 @@ export async function initNustatymai({ supabase, user, profile }) {
 
   const uiLang = localStorage.getItem('lang') || profile?.lang || 'lt';
   langSelect.value = uiLang;
+  populateInstructionQuizzes(null);
 
   if (editInstructionId) {
     const item = instructions.find(x => String(x.id) === String(editInstructionId));
@@ -275,7 +311,8 @@ export async function initNustatymai({ supabase, user, profile }) {
       document.getElementById('desc').value = item.description || '';
 
       document.getElementById('video').value = item.video || '';
-      document.getElementById('test').value = item.test || '';
+      instructionTest.value = item.test || '';
+      populateInstructionQuizzes(item.quizId);
       document.getElementById('pdf').value = item.pdf || '';
 
       document.getElementById('newsLink').value = item.link || '';
@@ -359,7 +396,9 @@ export async function initNustatymai({ supabase, user, profile }) {
       lang: langSelect.value || 'lt',
       transport_mode: transportMode,
       video_url: document.getElementById('video').value.trim() || null,
-      test_url: document.getElementById('test').value.trim() || null,
+      test_url: instructionTest.value.trim() || null,
+      ...(instructionQuiz.value || instructions.find(item => item.id === editInstructionId)?.quizId
+        ? { quiz_id: instructionQuiz.value || null } : {}),
       pdf_url: document.getElementById('pdf').value.trim() || null,
       link_url: null,
       avoid_text: null,
@@ -382,6 +421,10 @@ export async function initNustatymai({ supabase, user, profile }) {
       payload.avoid_text = document.getElementById('cargoAvoid').value.trim() || null;
     }
 
+    if (payload.quiz_id && payload.test_url) {
+      alert(t('settings.instruction_one_test'));
+      return;
+    }
     let error;
 
     if (editInstructionId) {
@@ -405,6 +448,10 @@ export async function initNustatymai({ supabase, user, profile }) {
 
     if (error) {
       console.error('Instruction save error:', error);
+      if (error.message === 'instruction_quiz_unavailable') {
+        alert(t('settings.instruction_quiz_load_error'));
+        return;
+      }
       alert(
         getCurrentLang() === 'ru'
           ? 'Не удалось сохранить инструкцию'

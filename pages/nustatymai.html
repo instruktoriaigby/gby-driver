@@ -96,15 +96,16 @@
           placeholder="Video nuoroda: Vimeo / YouTube / Google Drive"
         >
 
-        <input
-          id="test"
-          type="url"
-          inputmode="url"
-          autocomplete="off"
-          class="w-full p-3 bg-slate-800 rounded-xl border border-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500"
-          data-i18n-placeholder="settings.test_link"
-          placeholder="Testo nuoroda"
-        >
+        <label class="block space-y-1">
+          <span data-i18n="settings.instruction_quiz">Prisegti esamą testą</span>
+          <select id="instructionQuiz" class="w-full p-3 bg-slate-800 rounded-xl border border-slate-700 disabled:opacity-60">
+            <option value="" data-i18n="settings.no_instruction_quiz">Be vidinio testo</option>
+          </select>
+        </label>
+        <input id="test" type="url" inputmode="url" autocomplete="off"
+          class="w-full p-3 bg-slate-800 rounded-xl border border-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-60"
+          data-i18n-placeholder="settings.test_link" placeholder="Testo nuoroda">
+        <p id="instructionQuizStatus" role="status" class="text-sm text-slate-300" hidden></p>
 
         <input
           id="pdf"

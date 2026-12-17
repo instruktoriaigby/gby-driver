@@ -516,7 +516,11 @@
     </div>
     <fieldset class="space-y-2">
       <legend class="font-medium" data-i18n="trip.startTankReadings">Kuro likutis pradžioje</legend>
-      <div class="grid gap-4 sm:grid-cols-2">
+      <label id="journeyStartTotalFuel" class="journey-field" hidden>
+        <span data-i18n="trip.fuelBalanceLiters">Kuro likutis (l)</span>
+        <input name="totalFuel" type="number" inputmode="decimal" min="0" step="0.001" required disabled>
+      </label>
+      <div id="journeyStartSplitFuel" class="grid gap-4 sm:grid-cols-2">
         <label class="journey-field">
           <span id="journeyStartLeftLabel"></span>
           <input name="leftFuel" type="number" inputmode="decimal" min="0" step="0.001" required>
@@ -534,6 +538,10 @@
         <span data-i18n="trip.fleetFuel.request">Patikslinti pradinį kuro likutį</span>
       </label>
       <div id="journeyStartFuelOverrideInputs" class="grid gap-3 sm:grid-cols-2" hidden>
+        <label id="journeyOverrideTotalFuel" class="journey-field" hidden>
+          <span data-i18n="trip.fuelBalanceLiters">Kuro likutis (l)</span>
+          <input name="correctedTotal" type="number" inputmode="decimal" min="0" step="0.001" required disabled>
+        </label>
         <label class="journey-field">
           <span id="journeyOverrideLeftLabel"></span>
           <input name="correctedLeft" type="number" min="0" step="0.001" required disabled>
@@ -812,10 +820,13 @@
         <div id="journeyExpenseDocuments" class="space-y-2" hidden>
           <label class="journey-field">
             <span data-i18n="trip.expenseDocuments.title">Dokumento nuotraukos</span>
-            <input id="journeyExpenseDocumentInput" type="file" accept="image/*,.heic,.heif" multiple disabled
+            <input id="journeyExpenseDocumentInput" type="file" accept="image/*,.heic,.heif,.avif" multiple disabled
               aria-describedby="journeyExpenseDocumentHelp">
           </label>
-          <p id="journeyExpenseDocumentHelp" class="text-sm text-slate-300" data-i18n="trip.expenseDocuments.help">Prisekite bent vieną dokumento nuotrauką. Galite pridėti kelias.</p>
+          <button id="journeyExpenseDocumentTakePhoto" type="button" class="journey-secondary" disabled
+            data-i18n="trip.expenseDocuments.takePhoto">Fotografuoti dokumentą</button>
+          <input id="journeyExpenseDocumentCamera" type="file" accept="image/*" capture="environment" hidden disabled>
+          <p id="journeyExpenseDocumentHelp" class="text-sm text-slate-300" data-i18n="trip.expenseDocuments.help">Nufotografuokite dokumentą arba pasirinkite nuotrauką. Galite pridėti kelias.</p>
           <ul id="journeyExpenseDocumentList" class="space-y-2"></ul>
           <p id="journeyExpenseDocumentStatus" role="status" class="text-sm text-red-300" hidden></p>
         </div>

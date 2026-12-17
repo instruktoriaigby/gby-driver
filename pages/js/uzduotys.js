@@ -1,4 +1,4 @@
-import { t } from '../../i18n.js';
+﻿import { t } from '../../i18n.js';
 
 import { initTaskQuizzes } from './task-quizzes.js';
 
@@ -357,6 +357,7 @@ export async function initUzduotys({ supabase, user, profile, onTasksChanged } =
       transport_mode: row.transport_mode || 'car_transporter',
       video: row.video_url || '',
       test: row.test_url || '',
+      quizId: row.quiz_id || null,
       pdf: row.pdf_url || '',
       link: row.link_url || '',
       avoid: row.avoid_text || '',
@@ -1067,6 +1068,7 @@ window.addEventListener('resize', () => {
       if (instrLangSelect) instrLangSelect.disabled = true;
       instrSelect.disabled = true;
       instrSelect.innerHTML = `<option value="">Instrukcija nereikalinga</option>`;
+      updateQuizChoice();
       return;
     }
 
@@ -1079,8 +1081,10 @@ window.addEventListener('resize', () => {
       `<option value="">${tx('common.select_instruction', 'Pasirink instrukcija')}</option>` +
       instructions
         .filter(item => item.lang === selectedLang && item.transport_mode === transportMode)
-        .map(item => `<option value="${item.id}">${escapeHtml(item.title)}</option>`)
+        .map(item => `<option value="${item.id}">${escapeHtml(item.title
+          + (item.quizId || item.test ? ' · ' + t('settings.instruction_with_test') : ''))}</option>`)
         .join('');
+    updateQuizChoice();
   }
 
   function fillDriverFilterSuggestions() {
@@ -3891,10 +3895,12 @@ window.addEventListener('resize', () => {
     const desc = document.getElementById('taskDesc')?.value?.trim() || '';
     const taskType = taskTypeSelect?.value || 'standard';
     const statusValue = taskStatusSelect?.value || 'pending';
-    const quizId = taskType === 'standard' ? taskQuizSelect?.value : '';
-    const done = !quizId && (statusValue === 'done' || statusValue === 'completed');
     const instrId = document.getElementById('taskInstr')?.value || '';
     const selectedInstr = getInstructionById(instrId);
+    const linkedQuiz = taskType === 'standard' && selectedInstr?.quizId;
+    const quizId = taskType === 'standard' && !linkedQuiz && !selectedInstr?.test ? taskQuizSelect?.value : '';
+    const requiresQuiz = Boolean(linkedQuiz || quizId);
+    const done = !requiresQuiz && (statusValue === 'done' || statusValue === 'completed');
     const selectedUserValues = getSelectedTaskUserValues();
 
     if (!title) {
@@ -3960,7 +3966,7 @@ window.addEventListener('resize', () => {
           title,
           description: desc || null,
           status: done ? 'done' : 'pending',
-          ...(!quizId && statusValue === 'approval' ? { review_requested: true } : {}),
+          ...(!requiresQuiz && statusValue === 'approval' ? { review_requested: true } : {}),
           ...(quizId ? { quiz_id: quizId } : {}),
           driver_id: driver.id,
           instruction_id: instrId,
@@ -4046,20 +4052,26 @@ window.addEventListener('resize', () => {
 
   function updateQuizChoice() {
     const standard = taskTypeSelect.value === 'standard';
-    taskQuizSelect.disabled = !standard;
+    const instruction = getInstructionById(instrSelect?.value);
+    const tiedToInstruction = Boolean(standard && (instruction?.quizId || instruction?.test));
+    document.getElementById('taskInstructionQuizHint').hidden = !tiedToInstruction;
+    taskQuizSelect.disabled = !standard || tiedToInstruction;
+    if (taskQuizSelect.disabled) taskQuizSelect.value = '';
     if (taskStatusSelect) {
-      taskStatusSelect.disabled = !standard || Boolean(taskQuizSelect.value);
+      taskStatusSelect.disabled = !standard || Boolean(instruction?.quizId || taskQuizSelect.value);
       if (taskStatusSelect.disabled) taskStatusSelect.value = 'pending';
     }
   }
   taskQuizSelect?.addEventListener('change', updateQuizChoice);
   taskTypeSelect?.addEventListener('change', () => {
-    updateQuizChoice();
     fillTaskUsers();
     fillTaskInstructionOptions();
   });
 
-  instrSelect?.addEventListener('change', fillTaskUsers);
+  instrSelect?.addEventListener('change', () => {
+    fillTaskUsers();
+    updateQuizChoice();
+  });
 
   document.addEventListener('click', async event => {
     if (event.target?.id === 'deleteSelectedTasks') {

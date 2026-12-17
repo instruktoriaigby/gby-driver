@@ -2,6 +2,7 @@ import nodemailer from "npm:nodemailer@7.0.12";
 import { accountingCsv, defaultAccountingColumns, payrollColumns } from "../../../pages/js/keliones-accounting.js";
 import { journeyReportHtml } from "../../../pages/js/keliones-pdf.js";
 import { driverWarningHtml } from "../../../pages/js/keliones-incident-warnings.js";
+import { accountingMailSummary, reportReviewSummary } from "./summaries.js";
 
 type ApprovalType = "personal_expense" | "expense_review" | "fine" | "start_date" | "start_fuel" | "report_review" | "manager_fine";
 type Delivery = {
@@ -63,11 +64,20 @@ function applicationLink(delivery: Delivery) {
     if (url.protocol !== "https:" || url.username || url.password) return "";
     if (["personal_expense", "expense_review", "fine", "manager_fine"].includes(delivery.kind) && delivery.source_id) {
       url.searchParams.set("journeyApproval", delivery.source_id);
+    } else if (delivery.kind === "report_review") {
+      url.searchParams.set("page", "keliones-lapas");
     }
     return url.href;
   } catch {
     return "";
   }
+}
+
+function fuelNormFor(mode: string) {
+  const key = mode === "truck" ? "JOURNEY_TRUCK_FUEL_NORM_L100"
+    : mode === "car_transporter" ? "JOURNEY_CAR_TRANSPORTER_FUEL_NORM_L100" : null;
+  const norm = key ? Number(Deno.env.get(key)) : NaN;
+  return Number.isFinite(norm) && norm > 0 ? norm : null;
 }
 
 function payrollAttachments(delivery: PayrollDelivery) {
@@ -184,12 +194,17 @@ Deno.serve(async (request) => {
         const body = delivery.manual && delivery.kind === "personal_expense"
           ? "Atidarykite nuorodą, prisijunkite prie GBY Driver ir patvirtinkite arba atmeskite išlaidos kompensavimą."
           : content;
+        const report = delivery.kind === "report_review"
+          ? await rpc("journey_report_review_mail_details", { p_id: delivery.id, p_lease: delivery.lease })
+          : null;
+        if (delivery.kind === "report_review" && !report) throw new Error("report_mail_details_unavailable");
         const response = await mail.sendMail({
           from: { name: fromName, address: from },
           to: { name: "", address: delivery.recipient },
           cc: delivery.cc?.map(address => ({ name: "", address })),
           subject: "GBY Driver – " + subject,
-          text: body + (link ? "\n\n" + link : ""),
+          text: [report ? reportReviewSummary(report, fuelNormFor(report.journey.transport_mode)) : "", body, link]
+            .filter(Boolean).join("\n\n"),
           messageId: "<journey-approval-" + delivery.id + "@" + from.split("@").at(-1) + ">",
         });
         const recipients = [delivery.recipient, ...(delivery.cc ?? [])];
@@ -213,9 +228,11 @@ Deno.serve(async (request) => {
           from: { name: fromName, address: from },
           to: { name: "", address: delivery.recipient },
           subject: "GBY Driver – Uždarytų reisų ataskaitos",
-          text: delivery.fleet === "truck"
-            ? "Prisegame buhalterijai paruoštą uždarytų vilkikų reisų suvestinę."
-            : "Prisegame uždarytų autovežių reisų CSV suvestinę ir spausdinamas ataskaitas.",
+          text: [
+            accountingMailSummary(delivery.reports),
+            delivery.fleet === "truck" ? "Prisegame uždarytų vilkikų reisų CSV suvestinę."
+              : "Prisegame uždarytų autovežių reisų CSV suvestinę ir spausdinamas ataskaitas.",
+          ].join("\n\n"),
           messageId: "<journey-payroll-" + delivery.id + "@" + from.split("@").at(-1) + ">",
           attachments: payrollAttachments(delivery),
         });

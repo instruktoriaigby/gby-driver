@@ -60,6 +60,8 @@ Per „Supabase“ **SQL Editor → New query** paleiskite [`20261203000400_jour
 3. Paskelbkite programos failus. Skiltyje **Reisai** filtruokite lentelę pagal stulpelius. PDF formavimui pažymėkite atskirus reisus arba visus, kuriuos apima dabartiniai filtrai. CSV eksportuoja pažymėtus reisus arba visus išfiltruotus reisus, kai pažymėjimų nėra.
 4. Skiltyje **Išlaidų ir baudų tvirtinimas** prie laukiančio įrašo spauskite **Siųsti vadybininkui**, pasirinkite vadybininką ir išsiųskite prašymą. Laiškus siunčia esama [laiškų eilės „Cron“ užduotis](supabase/functions/journey-approval-mail/schedule.sql). Vadybininkas atveria laiško nuorodą, prisijungia ir išsaugo sprendimą prie to įrašo. Atidarytame Kelionės lapų lange tvirtinimo žymos ir siuntimo būsenos tikrinamos kas 15 sekundžių.
 
+Automatinių laiškų gavėjui ir suvestinėms pritaikykite [laiškų migraciją](supabase/migrations/20261217000000_journey_mail_summaries.sql) ir atnaujinkite `journey-approval-mail` funkciją. Automatiniams pranešimams lentelėje `journey_approval_notification_recipients` turi būti vienas gavėjas su `receives_copy = true`. Kuro normą l/100 km galima nustatyti per `JOURNEY_TRUCK_FUEL_NORM_L100` ir `JOURNEY_CAR_TRANSPORTER_FUEL_NORM_L100`. Laiškas atskirai rodo faktines ir borto kompiuterio sąnaudas.
+
 ## Uždarytų reisų perdavimas buhalterijai
 
 Pritaikykite [ataskaitų paketų migraciją](supabase/migrations/20261216000000_journey_payroll_documents.sql), iš projekto šaknies įdiekite atnaujintą `journey-approval-mail` funkciją per „Supabase CLI“ ir paskelbkite programos failus. Funkcija naudoja esamus SMTP nustatymus ir siuntimo eilę tikrinančią „Cron“ užduotį. Funkcijos diegimo metu kartu įkeliami bendri CSV ir ataskaitų šablonai iš `pages/js`.

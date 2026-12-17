@@ -35,7 +35,7 @@ function questionEditor(sequence, removeQuestion, source) {
   image.type = 'file';
   image.accept = 'image/jpeg,image/png,image/webp,image/heic,image/heif,image/avif';
   let sourceImage = source?.image ?? null;
-  const removeSourceImage = button('Pašalinti kopijuojamą paveikslėlį', () => {
+  const removeSourceImage = button('Pašalinti esamą paveikslėlį', () => {
     sourceImage = null;
     removeSourceImage.hidden = true;
     node.dispatchEvent(new Event('input', { bubbles: true }));
@@ -224,17 +224,19 @@ export function initTaskQuizzes({ supabase, user, mode, canCreate, confirmModal,
   const builderForm = builder.querySelector('form');
   const questions = builder.querySelector('[data-quiz-questions]');
   const add = builder.querySelector('[data-quiz-add]');
+  const edit = builder.querySelector('[data-quiz-edit]');
   const copy = builder.querySelector('[data-quiz-copy]');
   const removeQuiz = builder.querySelector('[data-quiz-delete]');
+  const cancelEdit = builder.querySelector('[data-quiz-cancel-edit]');
   const quizSource = builderForm.elements.quizSource;
   const quizTitle = builderForm.elements.quizTitle;
   const save = builder.querySelector('button[type="submit"]');
   const status = builder.querySelector('[data-quiz-status]');
   const editors = [];
-  let sequence = 0, draft;
+  let sequence = 0, draft, editId;
 
   function updateSourceActions() {
-    copy.disabled = removeQuiz.disabled = !quizSource.value;
+    copy.disabled = edit.disabled = removeQuiz.disabled = !quizSource.value;
   }
 
   async function loadQuizzes() {
@@ -284,25 +286,41 @@ export function initTaskQuizzes({ supabase, user, mode, canCreate, confirmModal,
   }
   add.addEventListener('click', () => appendQuestion());
   appendQuestion();
-  copy.addEventListener('click', async () => {
-    if (!quizSource.value) return;
+  function populateBuilder(title, sourceQuestions, quizId) {
+    resetDraft();
+    editId = quizId;
+    quizTitle.value = title;
+    save.textContent = editId ? 'Išsaugoti pakeitimus' : 'Išsaugoti testą';
+    cancelEdit.hidden = !editId;
+    editors.length = 0;
+    questions.replaceChildren();
+    sourceQuestions.forEach(appendQuestion);
+  }
+  async function loadSource(asCopy) {
+    const id = quizSource.value;
+    if (!id) return;
     builderForm.inert = true;
-    status.textContent = 'Kraunama testo kopija…';
+    status.textContent = 'Kraunamas testas…';
     try {
-      const source = await rpc('task_quiz_copy_source', { p_quiz_id: quizSource.value, p_mode: mode });
+      const source = await rpc('task_quiz_copy_source', { p_quiz_id: id, p_mode: mode });
       if (!source?.questions.length) throw new Error('quiz unavailable');
-      resetDraft();
-      quizTitle.value = source.title.slice(0, 141) + ' (kopija)';
-      editors.length = 0;
-      questions.replaceChildren();
-      source.questions.forEach(appendQuestion);
-      status.textContent = 'Kopiją galite redaguoti ir išsaugoti kaip naują testą.';
+      populateBuilder(asCopy ? source.title.slice(0, 141) + ' (kopija)' : source.title,
+        source.questions, asCopy ? undefined : id);
+      status.textContent = asCopy ? 'Kopija bus išsaugota kaip naujas testas.'
+        : 'Pakeitimai bus taikomi naujoms užduotims. Priskirtose užduotyse liks ankstesnė testo versija.';
     } catch {
-      status.textContent = 'Nepavyko įkelti testo kopijos.';
+      status.textContent = 'Nepavyko įkelti testo.';
     } finally {
       builderForm.inert = false;
       quizTitle.focus();
     }
+  }
+  edit.addEventListener('click', () => loadSource(false));
+  copy.addEventListener('click', () => loadSource(true));
+  cancelEdit.addEventListener('click', () => {
+    populateBuilder('', [undefined]);
+    status.textContent = '';
+    quizSource.focus();
   });
   removeQuiz.addEventListener('click', async () => {
     const id = quizSource.value;
@@ -317,6 +335,7 @@ export function initTaskQuizzes({ supabase, user, mode, canCreate, confirmModal,
         type: 'danger'
       })) return;
       if (!await rpc('task_delete_quiz', { p_quiz_id: id, p_mode: mode })) throw new Error('quiz unavailable');
+      if (editId === id) populateBuilder('', [undefined]);
       if (select.value === id) {
         select.value = '';
         select.dispatchEvent(new Event('change'));
@@ -326,8 +345,10 @@ export function initTaskQuizzes({ supabase, user, mode, canCreate, confirmModal,
       updateSourceActions();
       await loadQuizzes();
       status.textContent = 'Testas pašalintas iš sąrašo.';
-    } catch {
-      status.textContent = 'Nepavyko ištrinti testo.';
+    } catch (error) {
+      status.textContent = error?.message === 'quiz_used_by_instruction'
+        ? 'Testas prisegtas prie instrukcijos. Prieš ištrindami atsiekite jį instrukcijos nustatymuose.'
+        : 'Nepavyko ištrinti testo.';
     } finally {
       builderForm.inert = false;
       quizSource.focus();
@@ -364,23 +385,28 @@ export function initTaskQuizzes({ supabase, user, mode, canCreate, confirmModal,
           user.id + '/' + draft.id + '/' + index + '-' + crypto.randomUUID());
       }
       const paths = new Map(draft.photos.map(photo => [Number(photo.category), photo.file_path]));
-      const id = await rpc('task_create_quiz', {
+      const args = {
         p_id: draft.id, p_title: title, p_mode: mode,
         p_questions: data.map(({ file, sourceImage, ...question }, index) => ({ ...question, image: paths.get(index) ?? null }))
-      });
+      };
+      const id = editId
+        ? await rpc('task_replace_quiz', { ...args, p_quiz_id: editId })
+        : await rpc('task_create_quiz', args);
       draft = undefined;
       builderForm.reset();
-      editors.length = 0;
-      questions.replaceChildren();
-      appendQuestion();
+      populateBuilder('', [undefined]);
       await loadQuizzes();
+      if ([...quizSource.options].some(option => option.value === id)) quizSource.value = id;
       if ([...select.options].some(option => option.value === id)) {
         select.value = id;
         select.dispatchEvent(new Event('change'));
       }
       status.textContent = 'Testas išsaugotas.';
-    } catch {
-      status.textContent = 'Nepavyko išsaugoti testo. Bandykite dar kartą.';
+    } catch (error) {
+      status.textContent = error?.message === 'quiz_unavailable'
+        ? 'Testas jau pakeistas arba ištrintas. Atnaujinkite testų sąrašą.'
+        : 'Nepavyko išsaugoti testo. Bandykite dar kartą.';
+      if (error?.message === 'quiz_unavailable') await loadQuizzes();
     } finally {
       controls.forEach((control, index) => { control.disabled = states[index]; });
       updateSourceActions();

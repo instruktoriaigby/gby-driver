@@ -23,6 +23,35 @@ const decimal = new Intl.NumberFormat('lt-LT', { useGrouping: false, maximumFrac
 const cents = value => Math.round(Number(value ?? 0) * 100);
 const formatNumber = value => typeof value === 'number' ? decimal.format(value).replace('−', '-') : (value ?? '');
 
+function reportPayrollAmounts(bonus, payroll, days) {
+  const base = cents(payroll.daily_rate) * days;
+  const gross = cents(bonus.distance) + cents(bonus.eco) + cents(bonus.incentive)
+    + cents(bonus.manager) + cents(payroll.adr_bonus);
+  const fines = cents(payroll.fine_deduction);
+  const net = Math.max(0, gross - fines);
+  return { base, gross: Math.max(0, gross), fines, net, total: base + net };
+}
+
+export function summarizeAccountingPayroll(rows) {
+  let bonuses = 0;
+  let fines = 0;
+  let salary = 0;
+  let hasPayroll = false;
+  for (const row of rows) {
+    const bonus = calculateJourneyBonuses(row.journey, row.bonuses, row.work_days);
+    if (row.journey.transport_mode === 'truck' && row.payroll) {
+      const amounts = reportPayrollAmounts(bonus, row.payroll, row.work_days);
+      bonuses += amounts.gross;
+      fines += amounts.fines;
+      salary += amounts.total;
+      hasPayroll = true;
+    } else {
+      bonuses += cents(bonus.total);
+    }
+  }
+  return { bonuses: bonuses / 100, fines: hasPayroll ? fines / 100 : null, salary: hasPayroll ? salary / 100 : null };
+}
+
 function currencyTotals(expenses, share) {
   const totals = new Map();
   for (const expense of expenses) {
@@ -40,14 +69,12 @@ export function accountingData(rows) {
       .reduce((sum, item) => sum + Math.round(Number(item.quantity_liters ?? 0) * 1000), 0) / 1000;
     const { purchased, consumed, actualRate, rateDifference, distance } = reportResults({ journey, fuel_purchased: volume('fuel') });
     const bonus = calculateJourneyBonuses(journey, bonuses, work_days);
-    const pay = journey.transport_mode === 'truck' && payroll ? [
+    const payrollAmounts = journey.transport_mode === 'truck' && payroll
+      ? reportPayrollAmounts(bonus, payroll, work_days) : null;
+    const pay = payrollAmounts ? [
       payroll.daily_rate, payroll.adr_bonus, payroll.fine_deduction,
-      cents(payroll.daily_rate) * work_days / 100,
-      Math.max(0, cents(bonus.distance) + cents(bonus.eco) + cents(bonus.incentive) + cents(bonus.manager)
-        + cents(payroll.adr_bonus) - cents(payroll.fine_deduction)) / 100
-    ] : [];
-    if (pay.length) pay.push((cents(pay[3]) + cents(pay[4])) / 100);
-    else pay.push(...Array(payrollColumns.length).fill(null));
+      payrollAmounts.base / 100, payrollAmounts.net / 100, payrollAmounts.total / 100
+    ] : Array(payrollColumns.length).fill(null);
     const purchases = expenses.map(item => [
       day.format(new Date(item.recorded_at)), item.recorded_by_name, types[item.expense_type],
       methods[item.payment_method], item.country && country.of(item.country),

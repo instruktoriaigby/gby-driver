@@ -52,6 +52,7 @@ export async function initInstrukcijos({ supabase, user, profile }) {
       transport_mode: row.transport_mode || 'car_transporter',
       video: row.video_url || '',
       test: row.test_url || '',
+      quizId: row.quiz_id || null,
       pdf: row.pdf_url || '',
       link: row.link_url || '',
       avoid: row.avoid_text || '',
@@ -194,6 +195,7 @@ export async function initInstrukcijos({ supabase, user, profile }) {
         <div class="flex flex-col gap-3">
           <div class="min-w-0">
             <div class="font-semibold break-words">${escapeHtml(item.title)}</div>
+            ${item.quizId || item.test ? `<span class="text-xs text-teal-300">${escapeHtml(t('settings.instruction_with_test'))}</span>` : ''}
             <div class="text-sm text-slate-400 break-words">${escapeHtml(item.description || '')}</div>
           </div>
 
