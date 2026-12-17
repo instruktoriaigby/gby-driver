@@ -38,7 +38,14 @@
         </label>
         <button type="button" data-quiz-edit class="rounded-lg bg-slate-700 px-3 py-2" disabled>Redaguoti testą</button>
         <button type="button" data-quiz-copy class="rounded-lg bg-slate-700 px-3 py-2" disabled>Kurti kopiją</button>
+        <button type="button" data-quiz-print class="rounded-lg bg-slate-700 px-3 py-2" disabled>Spausdinti testo PDF</button>
         <button type="button" data-quiz-delete class="rounded-lg border border-red-500 px-3 py-2 text-red-300 disabled:opacity-50" disabled>Ištrinti testą</button>
+      </div>
+      <div data-quiz-transfer-actions hidden>
+        <div class="flex flex-wrap gap-2">
+          <button type="button" data-quiz-transfer-copy class="rounded-lg bg-slate-700 px-3 py-2" disabled>Kopijuoti į kitą parką</button>
+          <button type="button" data-quiz-transfer-move class="rounded-lg bg-slate-700 px-3 py-2" disabled>Perkelti į kitą parką</button>
+        </div>
       </div>
       <label class="quiz-title-field block">Testo pavadinimas
         <input name="quizTitle" required maxlength="150" class="block w-full p-2 rounded-lg bg-slate-800 border border-slate-600">

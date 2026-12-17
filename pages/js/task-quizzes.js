@@ -1,8 +1,8 @@
-import { removeReportPhotos, uploadReportPhotos } from './report-photos.js';
+import { isReportPhoto, removeReportPhotos, uploadReportPhotos } from './report-photos.js';
+import { renderTaskQuizPrint } from './task-quiz-print.js';
 
 const fieldClass = 'block w-full p-2 rounded-lg bg-slate-800 border border-slate-600';
 const buttonClass = 'rounded-lg bg-slate-700 px-3 py-2';
-const imageType = /^image\/(jpeg|png|webp|heic|heif|avif)$/i;
 
 function element(tag, text = '', className = '') {
   const node = document.createElement(tag);
@@ -24,7 +24,7 @@ function field(label, control) {
   return node;
 }
 
-function questionEditor(sequence, removeQuestion, source) {
+function questionEditor(sequence, removeQuestion, source, imageUrl) {
   const node = element('fieldset', '', 'quiz-question space-y-3');
   const legend = element('legend', '', 'quiz-question-legend');
   const text = element('textarea', '', fieldClass + ' quiz-question-text');
@@ -33,14 +33,28 @@ function questionEditor(sequence, removeQuestion, source) {
   text.rows = 2;
   const image = element('input', '', fieldClass);
   image.type = 'file';
-  image.accept = 'image/jpeg,image/png,image/webp,image/heic,image/heif,image/avif';
+  image.accept = 'image/*,.heic,.heif,.avif';
   let sourceImage = source?.image ?? null;
+  const savedImage = element('div', '', 'space-y-2');
+  if (imageUrl) {
+    const thumbnail = element('img', '', 'max-h-40 max-w-full rounded-lg object-contain');
+    thumbnail.src = imageUrl;
+    thumbnail.alt = 'Esamas klausimo paveikslėlis';
+    savedImage.append(thumbnail);
+  }
+  const keepImage = element('p', 'Esamas paveikslėlis bus išsaugotas.', 'text-sm text-slate-300');
+  savedImage.append(keepImage);
   const removeSourceImage = button('Pašalinti esamą paveikslėlį', () => {
     sourceImage = null;
-    removeSourceImage.hidden = true;
+    savedImage.hidden = true;
     node.dispatchEvent(new Event('input', { bubbles: true }));
   });
-  removeSourceImage.hidden = !sourceImage;
+  savedImage.append(removeSourceImage);
+  savedImage.hidden = !sourceImage;
+  image.addEventListener('change', () => {
+    keepImage.textContent = image.files?.length ? 'Pasirinktas failas pakeis esamą paveikslėlį.'
+      : 'Esamas paveikslėlis bus išsaugotas.';
+  });
   const kind = element('select', '', fieldClass);
   kind.add(new Option('Vienas teisingas atsakymas', 'single'));
   kind.add(new Option('Keli teisingi atsakymai', 'multiple'));
@@ -92,7 +106,7 @@ function questionEditor(sequence, removeQuestion, source) {
   const actions = element('div', '', 'flex flex-wrap gap-2');
   actions.append(addOption, remove);
   node.append(legend, prompt, field('Atsakymo tipas', kind), field('Paveikslėlis (nebūtina)', image),
-    removeSourceImage, element('p', 'Pažymėkite teisingus atsakymus.', 'text-sm text-slate-300'), answers, actions);
+    savedImage, element('p', 'Pažymėkite teisingus atsakymus.', 'text-sm text-slate-300'), answers, actions);
   const editor = {
     node, remove,
     setNumber: number => { legend.textContent = 'Klausimas ' + number; },
@@ -105,7 +119,7 @@ function questionEditor(sequence, removeQuestion, source) {
   return editor;
 }
 
-export function initTaskQuizzes({ supabase, user, mode, canCreate, confirmModal, tx, onCompleted }) {
+export function initTaskQuizzes({ supabase, user, mode, canCreate, canTransfer, confirmModal, tx, onCompleted }) {
   const dialog = document.getElementById('taskQuizDialog');
   const dialogForm = dialog.querySelector('form');
   const dialogQuestions = dialog.querySelector('[data-quiz-questions]');
@@ -132,6 +146,78 @@ export function initTaskQuizzes({ supabase, user, mode, canCreate, confirmModal,
     dialogStatus.textContent = tx('tasks.quiz_result', 'Testo rezultatas') + ' ' + score(result) + ' · ' + date.format(new Date(result.submitted_at));
   }
 
+  async function loadImages(questions) {
+    const paths = [...new Set(questions.map(question => question.image).filter(Boolean))];
+    if (!paths.length) return new Map();
+    const { data, error } = await bucket.createSignedUrls(paths, 3600);
+    if (error || !data) throw error || new Error('image unavailable');
+    return new Map(data.filter(image => image.signedUrl).map(image => [image.path, image.signedUrl]));
+  }
+
+  function questionImage(url) {
+    const image = element('img', '', 'max-h-80 max-w-full rounded-lg object-contain');
+    image.src = url;
+    image.alt = tx('tasks.quiz_question_image', 'Klausimo paveikslėlis');
+    return image;
+  }
+
+  function reviewTable(quiz, images) {
+    const wrapper = element('div', '', 'overflow-x-auto');
+    const table = element('table', '', 'w-full table-fixed text-left text-sm');
+    const head = element('thead', '', 'bg-slate-800');
+    const headings = element('tr');
+    for (const [label, width] of [
+      [tx('tasks.quiz_question', 'Klausimas'), 'w-2/5'],
+      [tx('tasks.quiz_answers', 'Atsakymai'), 'w-3/5']
+    ]) {
+      const heading = element('th', label, 'px-3 py-2 ' + width);
+      heading.scope = 'col';
+      headings.append(heading);
+    }
+    head.append(headings);
+    const body = element('tbody');
+    quiz.questions.forEach((question, index) => {
+      const row = element('tr', '', 'border-b border-slate-700 align-top');
+      const prompt = element('th', (index + 1) + '. ' + question.text, 'break-words px-3 py-3 font-semibold');
+      prompt.scope = 'row';
+      if (images.has(question.image)) prompt.append(questionImage(images.get(question.image)));
+      const answers = element('td', '', 'break-words px-3 py-3');
+      const list = element('ul', '', 'space-y-2');
+      const selected = quiz.result?.answers?.[index] ?? [];
+      const correct = question.correct;
+      question.options.forEach((option, number) => {
+        const valid = correct?.includes(number);
+        const label = valid == null ? '' : valid
+          ? tx('tasks.quiz_correct', 'Teisingas') : tx('tasks.quiz_incorrect', 'Klaidingas');
+        const text = element('li', '', valid === false ? 'text-red-300' : 'text-white');
+        text.append(document.createTextNode(option));
+        const details = [label, selected.includes(number) ? tx('tasks.quiz_selected', 'Pasirinktas') : ''].filter(Boolean);
+        if (details.length) text.append(element('span', ' · ' + details.join(' · '), 'text-xs'));
+        list.append(text);
+      });
+      answers.append(list);
+      row.append(prompt, answers);
+      body.append(row);
+    });
+    table.append(head, body);
+    wrapper.append(table);
+    dialogQuestions.replaceChildren(wrapper);
+  }
+
+  async function showReview(quiz, request) {
+    if (quiz.result) {
+      showResult(quiz.result);
+      if (!Array.isArray(quiz.result.answers)) {
+        dialogStatus.textContent += ' · ' + tx('tasks.quiz_answers_unrecorded', 'Pasirinkti atsakymai šiame rezultate neišsaugoti.');
+      }
+    } else {
+      dialogStatus.textContent = '';
+    }
+    if (!quiz.questions?.length) return;
+    const images = await loadImages(quiz.questions).catch(() => new Map());
+    if (request === openRequest && dialog.open) reviewTable(quiz, images);
+  }
+
   close.addEventListener('click', () => dialog.close());
   dialog.addEventListener('close', () => { openRequest++; taskId = undefined; });
   dialog.addEventListener('cancel', event => { if (answering) event.preventDefault(); });
@@ -150,18 +236,12 @@ export function initTaskQuizzes({ supabase, user, mode, canCreate, confirmModal,
       if (!quiz) throw new Error('quiz unavailable');
       if (request !== openRequest || !dialog.open) return;
       dialogTitle.textContent = quiz.title;
-      if (quiz.result) {
-        showResult(quiz.result);
+      if (!quiz.can_submit || quiz.result) {
+        await showReview(quiz, request);
         return;
       }
-      const paths = [...new Set(quiz.questions.map(question => question.image).filter(Boolean))];
-      const images = new Map();
-      if (paths.length) {
-        const { data, error } = await bucket.createSignedUrls(paths, 3600);
-        if (error || data.some(image => !image.signedUrl)) throw error || new Error('image unavailable');
-        data.forEach(image => images.set(image.path, image.signedUrl));
-        if (paths.some(path => !images.has(path))) throw new Error('image unavailable');
-      }
+      const images = await loadImages(quiz.questions);
+      if (quiz.questions.some(question => question.image && !images.has(question.image))) throw new Error('image unavailable');
       if (request !== openRequest || !dialog.open) return;
       dialogStatus.textContent = '';
       quiz.questions.forEach((question, index) => {
@@ -169,10 +249,7 @@ export function initTaskQuizzes({ supabase, user, mode, canCreate, confirmModal,
         block.disabled = !quiz.can_submit;
         block.append(element('legend', (index + 1) + '. ' + question.text, 'font-semibold'));
         if (question.image) {
-          const image = element('img', '', 'max-h-80 max-w-full rounded-lg object-contain');
-          image.src = images.get(question.image);
-          image.alt = 'Klausimo paveikslėlis';
-          block.append(image);
+          block.append(questionImage(images.get(question.image)));
         }
         block.append(element('p', question.kind === 'single' ? 'Pasirinkite vieną atsakymą.' : 'Pasirinkite visus teisingus atsakymus.',
           'text-sm text-slate-300'));
@@ -208,6 +285,9 @@ export function initTaskQuizzes({ supabase, user, mode, canCreate, confirmModal,
     try {
       const result = await rpc('task_quiz_submit', { p_task_id: taskId, p_answers: answers });
       showResult(result);
+      const request = openRequest;
+      const reviewed = await rpc('task_quiz_open', { p_task_id: taskId }).catch(() => null);
+      if (reviewed && request === openRequest && dialog.open) await showReview(reviewed, request);
       try {
         await onCompleted();
       } catch {
@@ -230,17 +310,24 @@ export function initTaskQuizzes({ supabase, user, mode, canCreate, confirmModal,
   const add = builder.querySelector('[data-quiz-add]');
   const edit = builder.querySelector('[data-quiz-edit]');
   const copy = builder.querySelector('[data-quiz-copy]');
+  const print = builder.querySelector('[data-quiz-print]');
   const removeQuiz = builder.querySelector('[data-quiz-delete]');
+  const transferActions = builder.querySelector('[data-quiz-transfer-actions]');
+  const transferCopy = builder.querySelector('[data-quiz-transfer-copy]');
+  const transferMove = builder.querySelector('[data-quiz-transfer-move]');
+  transferActions.hidden = !canTransfer;
   const cancelEdit = builder.querySelector('[data-quiz-cancel-edit]');
   const quizSource = builderForm.elements.quizSource;
   const quizTitle = builderForm.elements.quizTitle;
   const save = builder.querySelector('button[type="submit"]');
   const status = builder.querySelector('[data-quiz-status]');
   const editors = [];
-  let sequence = 0, draft, editId;
+  let sequence = 0, draft, editId, transferDraft;
 
   function updateSourceActions() {
-    copy.disabled = edit.disabled = removeQuiz.disabled = !quizSource.value;
+    for (const control of [copy, edit, print, removeQuiz, transferCopy, transferMove]) {
+      control.disabled = !quizSource.value;
+    }
   }
 
   async function loadQuizzes() {
@@ -274,7 +361,7 @@ export function initTaskQuizzes({ supabase, user, mode, canCreate, confirmModal,
       editor.remove.disabled = editors.length <= 1;
     });
   }
-  function appendQuestion(source) {
+  function appendQuestion(source, imageUrl) {
     if (editors.length >= 30) return;
     resetDraft();
     const editor = questionEditor(++sequence, item => {
@@ -283,14 +370,14 @@ export function initTaskQuizzes({ supabase, user, mode, canCreate, confirmModal,
       item.node.remove();
       resetDraft();
       updateEditors();
-    }, source);
+    }, source, imageUrl);
     editors.push(editor);
     questions.append(editor.node);
     updateEditors();
   }
   add.addEventListener('click', () => appendQuestion());
   appendQuestion();
-  function populateBuilder(title, sourceQuestions, quizId) {
+  function populateBuilder(title, sourceQuestions, quizId, images = new Map()) {
     resetDraft();
     editId = quizId;
     quizTitle.value = title;
@@ -298,7 +385,7 @@ export function initTaskQuizzes({ supabase, user, mode, canCreate, confirmModal,
     cancelEdit.hidden = !editId;
     editors.length = 0;
     questions.replaceChildren();
-    sourceQuestions.forEach(appendQuestion);
+    sourceQuestions.forEach(question => appendQuestion(question, images.get(question?.image)));
   }
   async function loadSource(asCopy) {
     const id = quizSource.value;
@@ -308,8 +395,9 @@ export function initTaskQuizzes({ supabase, user, mode, canCreate, confirmModal,
     try {
       const source = await rpc('task_quiz_copy_source', { p_quiz_id: id, p_mode: mode });
       if (!source?.questions.length) throw new Error('quiz unavailable');
+      const images = await loadImages(source.questions).catch(() => new Map());
       populateBuilder(asCopy ? source.title.slice(0, 141) + ' (kopija)' : source.title,
-        source.questions, asCopy ? undefined : id);
+        source.questions, asCopy ? undefined : id, images);
       status.textContent = asCopy ? 'Kopija bus išsaugota kaip naujas testas.'
         : 'Pakeitimai bus taikomi naujoms užduotims. Priskirtose užduotyse liks ankstesnė testo versija.';
     } catch {
@@ -321,6 +409,57 @@ export function initTaskQuizzes({ supabase, user, mode, canCreate, confirmModal,
   }
   edit.addEventListener('click', () => loadSource(false));
   copy.addEventListener('click', () => loadSource(true));
+  print.addEventListener('click', async () => {
+    const id = quizSource.value;
+    if (!id) return;
+    const preview = window.open('', '_blank');
+    if (!preview) {
+      status.textContent = 'Naršyklė užblokavo PDF peržiūros langą.';
+      return;
+    }
+    preview.document.body.textContent = 'Ruošiama testo peržiūra…';
+    try {
+      const quiz = await rpc('task_quiz_copy_source', { p_quiz_id: id, p_mode: mode });
+      if (!quiz?.questions.length) throw new Error('quiz unavailable');
+      const images = await loadImages(quiz.questions);
+      if (quiz.questions.some(question => question.image && !images.has(question.image))) {
+        throw new Error('quiz image unavailable');
+      }
+      if (!preview.closed) renderTaskQuizPrint(preview, quiz, images);
+    } catch {
+      if (!preview.closed) preview.document.body.textContent = 'Nepavyko paruošti testo su visais paveikslėliais.';
+    }
+  });
+  async function transferQuiz(move) {
+    const id = quizSource.value;
+    if (!canTransfer || !id) return;
+    const target = mode === 'truck' ? 'car_transporter' : 'truck';
+    const park = target === 'truck' ? 'Vilkikų parkas' : 'Autovežių parkas';
+    const title = quizSource.selectedOptions[0].textContent;
+    builderForm.inert = true;
+    try {
+      if (move && !await confirmModal({
+        title: 'Perkelti testą?',
+        message: `„${title}“ bus perkeltas į kitą parką. Paskirties parkas – ${park}. Jau priskirtos užduotys liks dabartiniame parke.`,
+        confirmText: 'Perkelti testą'
+      })) return;
+      if (transferDraft?.id !== id || transferDraft.move !== move) transferDraft = { id, move, destination: crypto.randomUUID() };
+      await rpc('task_transfer_quiz', { p_quiz_id: id, p_id: transferDraft.destination,
+        p_source_mode: mode, p_target_mode: target, p_move: move });
+      transferDraft = undefined;
+      if (move && editId === id) populateBuilder('', [undefined]);
+      await loadQuizzes();
+      status.textContent = (move ? 'Testas perkeltas. ' : 'Testas nukopijuotas. ') + 'Paskirties parkas – ' + park + '.';
+    } catch (error) {
+      status.textContent = error?.message === 'quiz_used_by_instruction'
+        ? 'Testas prisegtas prie instrukcijos. Galite jį nukopijuoti arba prieš perkeldami atsieti.'
+        : 'Nepavyko ' + (move ? 'perkelti' : 'nukopijuoti') + ' testo.';
+    } finally {
+      builderForm.inert = false;
+    }
+  }
+  transferCopy.addEventListener('click', () => transferQuiz(false));
+  transferMove.addEventListener('click', () => transferQuiz(true));
   cancelEdit.addEventListener('click', () => {
     populateBuilder('', [undefined]);
     status.textContent = '';
@@ -364,7 +503,7 @@ export function initTaskQuizzes({ supabase, user, mode, canCreate, confirmModal,
     const data = editors.map(editor => editor.data());
     if (!title || data.some(question => !question.text || question.options.some(option => !option)
       || (question.kind === 'single' ? question.correct.length !== 1 : question.correct.length < 2)
-      || (question.file && !imageType.test(question.file.type)))) {
+      || (question.file && !isReportPhoto(question.file)))) {
       status.textContent = 'Patikrinkite klausimus, pažymėtus teisingus atsakymus ir paveikslėlius.';
       return;
     }
@@ -377,21 +516,22 @@ export function initTaskQuizzes({ supabase, user, mode, canCreate, confirmModal,
       if (!draft.photos) {
         const photos = [];
         for (const [index, question] of data.entries()) {
-          let file = question.file;
-          if (!file && question.sourceImage) {
-            const { data: image, error } = await bucket.download(question.sourceImage);
-            if (error || !image) throw error ?? new Error('quiz image unavailable');
-            file = new File([image], 'quiz-image', { type: image.type });
-          }
-          if (file) photos.push({ file, category: String(index) });
+          if (question.file) photos.push({ file: question.file, category: String(index) });
         }
-        draft.photos = await uploadReportPhotos(bucket, photos, (_file, index) =>
-          user.id + '/' + draft.id + '/' + index + '-' + crypto.randomUUID());
+        try {
+          draft.photos = await uploadReportPhotos(bucket, photos, (_file, index) =>
+            user.id + '/' + draft.id + '/' + index + '-' + crypto.randomUUID());
+        } catch (error) {
+          status.textContent = error.message || 'Nepavyko įkelti testo paveikslėlio.';
+          return;
+        }
       }
       const paths = new Map(draft.photos.map(photo => [Number(photo.category), photo.file_path]));
       const args = {
         p_id: draft.id, p_title: title, p_mode: mode,
-        p_questions: data.map(({ file, sourceImage, ...question }, index) => ({ ...question, image: paths.get(index) ?? null }))
+        p_questions: data.map(({ file, sourceImage, ...question }, index) => ({
+          ...question, image: paths.get(index) ?? sourceImage
+        }))
       };
       const id = editId
         ? await rpc('task_replace_quiz', { ...args, p_quiz_id: editId })
@@ -407,9 +547,16 @@ export function initTaskQuizzes({ supabase, user, mode, canCreate, confirmModal,
       }
       status.textContent = 'Testas išsaugotas.';
     } catch (error) {
-      status.textContent = error?.message === 'quiz_unavailable'
-        ? 'Testas jau pakeistas arba ištrintas. Atnaujinkite testų sąrašą.'
-        : 'Nepavyko išsaugoti testo. Bandykite dar kartą.';
+      const errors = {
+        quiz_unavailable: 'Testas jau pakeistas arba ištrintas. Atnaujinkite testų sąrašą.',
+        quiz_forbidden: 'Ši paskyra neturi teisių išsaugoti šio parko testo.',
+        quiz_invalid: 'Patikrinkite testo pavadinimą, klausimus ir teisingus atsakymus.',
+        quiz_image_invalid: 'Paveikslėlio nepavyko susieti su testu. Išsaugokite testą dar kartą.'
+      };
+      status.textContent = error?.code === 'PGRST202'
+        ? 'Trūksta testo išsaugojimo funkcijos „Supabase“. Reikia įdiegti migraciją.'
+        : errors[error?.message] || 'Nepavyko išsaugoti testo. Bandykite dar kartą.';
+      if (error?.message === 'quiz_image_invalid') resetDraft();
       if (error?.message === 'quiz_unavailable') await loadQuizzes();
     } finally {
       controls.forEach((control, index) => { control.disabled = states[index]; });

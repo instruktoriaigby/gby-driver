@@ -1,4 +1,4 @@
-const CACHE_NAME = 'gby-driver-v163';
+const CACHE_NAME = 'gby-driver-v166';
 
 const STATIC_ASSETS = [
   '/',
@@ -17,6 +17,7 @@ const STATIC_ASSETS = [
   '/pages/js/truck-acceptance-history.js',
   '/pages/js/uzduotys.js',
   '/pages/js/task-quizzes.js',
+  '/pages/js/task-quiz-print.js',
   '/pages/keliones-lapas.html',
   '/pages/keliones-payroll.html',
   '/pages/js/keliones-lapas.js',

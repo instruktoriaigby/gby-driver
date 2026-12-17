@@ -1,4 +1,4 @@
-﻿import { t } from '../../i18n.js';
+import { t } from '../../i18n.js';
 
 import { initTaskQuizzes } from './task-quizzes.js';
 
@@ -91,7 +91,7 @@ export async function initUzduotys({ supabase, user, profile, onTasksChanged } =
 
   const taskQuizSelect = document.getElementById('taskQuizSelect');
   const taskQuizzes = initTaskQuizzes({
-    supabase, user, mode: transportMode, canCreate, confirmModal, tx,
+    supabase, user, mode: transportMode, canCreate, canTransfer: role === 'admin', confirmModal, tx,
     onCompleted: async () => {
       closeTaskModal();
       await loadTasks();
