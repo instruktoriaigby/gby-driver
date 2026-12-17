@@ -533,3 +533,68 @@ textarea {
   outline: 2px solid #5eead4;
   outline-offset: 2px;
 }
+
+#taskQuizBuilder {
+  border: 1px solid #6d50a6;
+  border-inline-start: 4px solid #a78bfa;
+  background: #17172a;
+  padding: clamp(0.875rem, 2vw, 1.5rem);
+}
+
+#taskQuizBuilder > summary {
+  color: #ede9fe;
+  font-size: 1.125rem;
+}
+
+#taskQuizBuilder > summary::marker {
+  color: #c4b5fd;
+}
+
+#taskQuizBuilder .quiz-title-field {
+  padding: 0.875rem;
+  border-radius: 0.625rem;
+  background: #26203b;
+  color: #ede9fe;
+  font-weight: 600;
+}
+
+#taskQuizBuilder .quiz-title-field input {
+  margin-block-start: 0.375rem;
+  border-color: #9272c9;
+}
+
+#taskQuizBuilder .quiz-question {
+  min-inline-size: 0;
+  padding: clamp(0.75rem, 2vw, 1.25rem);
+  border: 1px solid #3c7282;
+  border-inline-start: 4px solid #2dd4bf;
+  border-radius: 0.75rem;
+  background: #162638;
+}
+
+#taskQuizBuilder .quiz-question-legend {
+  padding: 0.25rem 0.75rem;
+  border-radius: 0.5rem;
+  background: #164e56;
+  color: #ccfbf1;
+  font-weight: 700;
+}
+
+#taskQuizBuilder .quiz-question-prompt {
+  color: #ccfbf1;
+  font-weight: 600;
+}
+
+#taskQuizBuilder .quiz-question-text {
+  min-block-size: 5rem;
+  margin-block-start: 0.375rem;
+  border-color: #5dade3;
+  background: #101f30;
+  color: #fff;
+  font-weight: 400;
+}
+
+#taskQuizBuilder :is(.quiz-question-text, [name="quizTitle"]):focus-visible {
+  outline: 2px solid #99f6e4;
+  outline-offset: 2px;
+}

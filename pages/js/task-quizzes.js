@@ -25,9 +25,9 @@ function field(label, control) {
 }
 
 function questionEditor(sequence, removeQuestion, source) {
-  const node = element('fieldset', '', 'space-y-2 rounded-lg border border-slate-600 p-3');
-  const legend = element('legend', '', 'font-semibold');
-  const text = element('textarea', '', fieldClass);
+  const node = element('fieldset', '', 'quiz-question space-y-3');
+  const legend = element('legend', '', 'quiz-question-legend');
+  const text = element('textarea', '', fieldClass + ' quiz-question-text');
   text.required = true;
   text.maxLength = 600;
   text.rows = 2;
@@ -87,8 +87,12 @@ function questionEditor(sequence, removeQuestion, source) {
     options.forEach(option => { option.correct.checked = false; });
     updateOptions();
   });
-  node.append(legend, field('Klausimas', text), field('Atsakymo tipas', kind), field('Paveikslėlis (nebūtina)', image),
-    removeSourceImage, element('p', 'Pažymėkite teisingus atsakymus.', 'text-sm text-slate-300'), answers, addOption, remove);
+  const prompt = field('Klausimas', text);
+  prompt.classList.add('quiz-question-prompt');
+  const actions = element('div', '', 'flex flex-wrap gap-2');
+  actions.append(addOption, remove);
+  node.append(legend, prompt, field('Atsakymo tipas', kind), field('Paveikslėlis (nebūtina)', image),
+    removeSourceImage, element('p', 'Pažymėkite teisingus atsakymus.', 'text-sm text-slate-300'), answers, actions);
   const editor = {
     node, remove,
     setNumber: number => { legend.textContent = 'Klausimas ' + number; },
