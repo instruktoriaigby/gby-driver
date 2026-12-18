@@ -3,6 +3,10 @@ const nameKey = name => name.trim().replace(/_[0-9]{4}$/, '').replace(/\s+/g, ' 
 const escapeHtml = text => String(text).replaceAll('&', '&amp;').replaceAll('<', '&lt;')
   .replaceAll('>', '&gt;').replaceAll('"', '&quot;');
 const selector = '[data-driver-warning-name]';
+const conductColor = '#a21caf';
+const misconductColor = '#b45309';
+const hasConductFlag = counts => counts?.conduct?.active === true || Boolean(counts?.conduct_comment)
+  || counts?.misconduct_fraud_count > 0;
 
 export function incidentYear(value = Date.now()) {
   return /^\d{4}-\d{2}-\d{2}$/.test(value) ? Number(value.slice(0, 4)) : Number(yearFormat.format(new Date(value)));
@@ -12,8 +16,9 @@ function warningTypes(counts, tr) {
   return [
     { count: counts?.traffic_accident_count, minimum: 3, color: '#b21e34', ink: '#fff', key: 'warning' },
     { count: counts?.cargo_defect_count, minimum: 5, color: '#facc15', ink: '#171717', key: 'cargoWarning' },
-    { count: counts?.conduct?.active || counts?.conduct_comment ? 1 : 0, minimum: 1,
-      color: '#7c3aed', ink: '#fff', key: 'conductWarning' },
+    { count: counts?.misconduct_count, minimum: 1, color: misconductColor, ink: '#fff', key: 'misconductWarning' },
+    { count: hasConductFlag(counts) ? 1 : 0, minimum: 1,
+      color: conductColor, ink: '#fff', key: 'conductWarning' },
     { count: counts?.active_task_count ?? counts?.active_tasks?.length, minimum: 1,
       color: '#2563eb', ink: '#fff', key: 'taskWarning', showCount: true }
   ].filter(item => item.count >= item.minimum).map(({ count, color, ink, key, showCount }) => ({
@@ -62,9 +67,11 @@ export function createDriverWarnings(root, rpc, tr) {
         const batch = [...waiting].map(([year, handlers]) => [year, { ...handlers, request: cache.get(year) }]);
         waiting.clear();
         try {
-          const [records, flags] = await Promise.all([
-            rpc('journey_annual_driver_warnings', { p_years: batch.map(([year]) => year) }),
-            conductRequest ??= rpc('journey_driver_conduct_flags', {}).catch(() => [])
+          const years = batch.map(([year]) => year);
+          const [records, flags, misconduct] = await Promise.all([
+            rpc('journey_annual_driver_warnings', { p_years: years }),
+            conductRequest ??= rpc('journey_driver_conduct_flags', {}).catch(() => []),
+            rpc('journey_driver_misconduct_warnings', { p_years: years }).catch(() => [])
           ]);
           for (const [year, { resolve }] of batch) {
             const rows = new Map(records.filter(row => row.year === year).map(row => [row.driver_id, row]));
@@ -72,6 +79,12 @@ export function createDriverWarnings(root, rpc, tr) {
               const prior = rows.get(flag.driver_id);
               rows.set(flag.driver_id, { ...flag, ...prior, year,
                 name_keys: [...new Set([...(prior?.name_keys ?? []), ...flag.name_keys])] });
+            }
+            for (const entry of misconduct.filter(row => row.year === year)) {
+              const identity = entry.driver_id ?? entry.historical_driver_key;
+              const prior = rows.get(identity);
+              rows.set(identity, { ...prior, ...entry,
+                name_keys: [...new Set([...(prior?.name_keys ?? []), ...entry.name_keys])] });
             }
             resolve([...rows.values()]);
           }
@@ -86,8 +99,12 @@ export function createDriverWarnings(root, rpc, tr) {
     return pending;
   }
 
-  function lookup(records, name, driverId) {
-    return records.find(record => driverId ? record.driver_id === driverId : record.name_keys.includes(nameKey(name)));
+  function lookup(records, name, driverId, fleet) {
+    if (driverId) return records.find(record => record.driver_id === driverId);
+    const key = nameKey(name);
+    const account = records.find(record => record.name_keys.includes(key));
+    const historical = fleet && records.find(record => record.historical_driver_key === fleet + ':' + key);
+    return historical ? { ...account, ...historical } : account;
   }
 
   async function decorateTasks(node) {
@@ -117,10 +134,12 @@ export function createDriverWarnings(root, rpc, tr) {
       const records = await request;
       if (cache.get(year) !== request) return;
       const name = node.dataset.driverWarningName;
-      const counts = lookup(records, name, node.dataset.warningDriverId);
+      const counts = lookup(records, name, node.dataset.warningDriverId, node.dataset.warningFleet);
       if (node.tagName === 'OPTION') {
+        const flagged = hasConductFlag(counts);
         node.textContent = name + (counts?.traffic_accident_count >= 3 ? ' ❗' : '') + (counts?.cargo_defect_count >= 5 ? ' ⚠️' : '')
-          + (counts?.conduct_comment ? ' ⚑' : '');
+          + (counts?.misconduct_count > 0 ? ' !' : '') + (flagged ? ' !' : '');
+        node.style.color = flagged ? conductColor : counts?.misconduct_count > 0 ? misconductColor : '';
       } else {
         node.replaceChildren(node.dataset.warningOnly ? '' : name, ...driverWarningMarkers(counts, tr));
       }
@@ -129,19 +148,20 @@ export function createDriverWarnings(root, rpc, tr) {
     }
   }
 
-  function watch(node, name, year, driverId, warningOnly) {
+  function watch(node, name, year, driverId, warningOnly, fleet) {
     if (!name) return;
     node.dataset.driverWarningName = name;
     node.dataset.warningYear = year;
     if (driverId) node.dataset.warningDriverId = driverId;
+    if (fleet) node.dataset.warningFleet = fleet;
     if (warningOnly) node.dataset.warningOnly = 'true';
     void decorate(node);
   }
 
-  function name(name, year = incidentYear(), driverId, warningOnly = false) {
+  function name(name, year = incidentYear(), driverId, warningOnly = false, fleet) {
     const node = document.createElement('span');
     if (!warningOnly) node.textContent = name;
-    watch(node, name, year, driverId, warningOnly);
+    watch(node, name, year, driverId, warningOnly, fleet);
     return node;
   }
 

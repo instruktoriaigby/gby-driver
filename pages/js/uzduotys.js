@@ -1,6 +1,7 @@
 import { t } from '../../i18n.js';
 
 import { initTaskQuizzes } from './task-quizzes.js';
+import { initInstructionQuizRegister } from './instruction-quiz-register.js';
 
 const TRUCK_ACCEPTANCE_FLEETS = [
   ['expedition', 'fleet_expedition', 'Ekspedicija'],
@@ -100,6 +101,15 @@ export async function initUzduotys({ supabase, user, profile, onTasksChanged } =
       await onTasksChanged?.();
     }
   });
+  const quizRegister = canCreate ? initInstructionQuizRegister({
+    supabase, mode: transportMode, tx, confirmModal, onRecorded: taskQuizzes.refreshRegister,
+    onAssigned: async () => {
+      await loadTasks();
+      initFilters();
+      render();
+      await onTasksChanged?.();
+    }
+  }) : null;
 
   if (createBlock) createBlock.classList.toggle('hidden', !canCreate);
   if (filterUserWrap) filterUserWrap.classList.toggle('hidden', isDriverRole);
@@ -514,6 +524,7 @@ export async function initUzduotys({ supabase, user, profile, onTasksChanged } =
     await loadInstructions();
     await loadTasks();
 
+    quizRegister?.populate(drivers, instructions);
     fillTaskUsers();
     fillTaskInstructionOptions();
     fillDriverFilterSuggestions();
@@ -3982,9 +3993,9 @@ window.addEventListener('resize', () => {
           completion_type: done ? (selectedInstr?.test ? 'test' : 'confirmation') : null
         }));
 
-    const { data, error } = await supabase
+    const { data, count, error } = await supabase
       .from('tasks')
-      .insert(rows)
+      .insert(rows, { count: 'exact' })
       .select('*');
 
     if (error) {
@@ -4028,14 +4039,29 @@ window.addEventListener('resize', () => {
     initFilters();
     render();
 
+    const assigned = count ?? data?.length ?? 0;
+    const skipped = rows.length - assigned;
+    if (skipped > 0) quizRegister?.refreshSkips();
     showModal({
       type: 'success',
-      title: tx('tasks.created_title', 'Uzduotis sukurta'),
-      message: tx('tasks.created_message', 'Uzduotis sekmingai priskirta.')
+      title: skipped > 0 ? tx('instruction_quiz.assignment_summary', 'Priskyrimo suvestinė') : tx('tasks.created_title', 'Uzduotis sukurta'),
+      message: skipped > 0
+        ? tx('instruction_quiz.assignment_counts', 'Priskirta: {assigned}. Praleista dėl per 10 mėnesių atlikto testo: {skipped}.')
+          .replace('{assigned}', assigned).replace('{skipped}', skipped)
+        : tx('tasks.created_message', 'Uzduotis sekmingai priskirta.')
     });
   }
 
-  document.getElementById('addTask')?.addEventListener('click', createTask);
+  document.getElementById('addTask')?.addEventListener('click', async event => {
+    const button = event.currentTarget;
+    if (button.disabled) return;
+    button.disabled = true;
+    try {
+      await createTask();
+    } finally {
+      button.disabled = false;
+    }
+  });
 
   [filterSearch, filterStatus, filterInstr]
     .filter(Boolean)

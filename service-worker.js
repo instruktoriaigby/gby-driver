@@ -1,4 +1,4 @@
-const CACHE_NAME = 'gby-driver-v166';
+const CACHE_NAME = 'gby-driver-v172';
 
 const STATIC_ASSETS = [
   '/',
@@ -11,6 +11,7 @@ const STATIC_ASSETS = [
   '/pages/dashboard.html',
   '/pages/defektas.html',
   '/pages/instrukcijos.html',
+  '/pages/js/instrukcijos.js',
   '/pages/uzduotys.html',
   '/pages/vilkiko-priemimas.html',
   '/pages/js/vilkiko-priemimas.js',
@@ -18,6 +19,7 @@ const STATIC_ASSETS = [
   '/pages/js/uzduotys.js',
   '/pages/js/task-quizzes.js',
   '/pages/js/task-quiz-print.js',
+  '/pages/js/instruction-quiz-register.js',
   '/pages/keliones-lapas.html',
   '/pages/keliones-payroll.html',
   '/pages/js/keliones-lapas.js',

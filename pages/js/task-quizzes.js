@@ -119,8 +119,23 @@ function questionEditor(sequence, removeQuestion, source, imageUrl) {
   return editor;
 }
 
-export function initTaskQuizzes({ supabase, user, mode, canCreate, canTransfer, confirmModal, tx, onCompleted }) {
-  const dialog = document.getElementById('taskQuizDialog');
+export function initTaskQuizzes({ supabase, user, mode, canCreate, canTransfer, confirmModal, tx, onCompleted, mount }) {
+  const dialog = mount ? element('dialog', '', 'm-auto w-[calc(100%-2rem)] max-w-2xl max-h-[90vh] overflow-y-auto rounded-xl border border-slate-700 bg-slate-900 p-5 text-white backdrop:bg-black/70')
+    : document.getElementById('taskQuizDialog');
+  if (mount) {
+    dialog.setAttribute('aria-labelledby', 'instructionQuizTitle');
+    dialog.innerHTML = `
+      <div class="flex items-start justify-between gap-4">
+        <h2 id="instructionQuizTitle" class="text-xl font-semibold"></h2>
+        <button type="button" class="${buttonClass}" data-quiz-close></button>
+      </div>
+      <form class="mt-4 space-y-4">
+        <div data-quiz-questions class="space-y-4"></div>
+        <button type="submit" class="rounded-lg bg-purple-600 px-3 py-2" hidden></button>
+        <p data-quiz-status role="status" aria-live="polite"></p>
+      </form>`;
+    mount.after(dialog);
+  }
   const dialogForm = dialog.querySelector('form');
   const dialogQuestions = dialog.querySelector('[data-quiz-questions]');
   const dialogStatus = dialog.querySelector('[data-quiz-status]');
@@ -131,8 +146,12 @@ export function initTaskQuizzes({ supabase, user, mode, canCreate, canTransfer, 
   const date = new Intl.DateTimeFormat(document.documentElement.lang || 'lt', {
     dateStyle: 'medium', timeStyle: 'short', timeZone: 'Europe/Vilnius'
   });
-  const score = row => row.correct_count + '/' + row.question_count;
-  let taskId, openRequest = 0, answering = false;
+  const score = row => row.score ?? (row.correct_count + '/' + row.question_count);
+  let context, openRequest = 0, answering = false;
+  if (mount) {
+    close.textContent = tx('instruction_quiz.close', 'Uždaryti');
+    submit.textContent = tx('instruction_quiz.submit', 'Pateikti testą');
+  }
 
   async function rpc(name, args) {
     const { data, error } = await supabase.rpc(name, args);
@@ -219,23 +238,26 @@ export function initTaskQuizzes({ supabase, user, mode, canCreate, canTransfer, 
   }
 
   close.addEventListener('click', () => dialog.close());
-  dialog.addEventListener('close', () => { openRequest++; taskId = undefined; });
+  dialog.addEventListener('close', () => { openRequest++; context = undefined; });
   dialog.addEventListener('cancel', event => { if (answering) event.preventDefault(); });
 
-  async function open(id) {
+  async function displayQuiz(selection) {
     if (answering) return;
     const request = ++openRequest;
-    taskId = id;
-    dialogTitle.textContent = 'Testas';
+    context = selection;
+    dialogTitle.textContent = tx('instruction_quiz.test', 'Testas');
     dialogQuestions.replaceChildren();
     submit.hidden = true;
-    dialogStatus.textContent = 'Įkeliamas testas…';
+    dialogStatus.textContent = tx('instruction_quiz.loading', 'Įkeliamas testas…');
     if (!dialog.open) dialog.showModal();
     try {
-      const quiz = await rpc('task_quiz_open', { p_task_id: id });
+      const quiz = selection.instructionId
+        ? await rpc('instruction_quiz_open', { p_instruction_id: selection.instructionId })
+        : await rpc('task_quiz_open', { p_task_id: selection.taskId });
       if (!quiz) throw new Error('quiz unavailable');
       if (request !== openRequest || !dialog.open) return;
       dialogTitle.textContent = quiz.title;
+      selection.quizId = quiz.id;
       if (!quiz.can_submit || quiz.result) {
         await showReview(quiz, request);
         return;
@@ -251,7 +273,9 @@ export function initTaskQuizzes({ supabase, user, mode, canCreate, canTransfer, 
         if (question.image) {
           block.append(questionImage(images.get(question.image)));
         }
-        block.append(element('p', question.kind === 'single' ? 'Pasirinkite vieną atsakymą.' : 'Pasirinkite visus teisingus atsakymus.',
+        block.append(element('p', question.kind === 'single'
+          ? tx('instruction_quiz.single', 'Pasirinkite vieną atsakymą.')
+          : tx('instruction_quiz.multiple', 'Pasirinkite visus teisingus atsakymus.'),
           'text-sm text-slate-300'));
         question.options.forEach((option, optionIndex) => {
           const label = element('label', '', 'flex items-start gap-2');
@@ -266,27 +290,35 @@ export function initTaskQuizzes({ supabase, user, mode, canCreate, canTransfer, 
       });
       submit.hidden = !quiz.can_submit;
     } catch {
-      if (request === openRequest) dialogStatus.textContent = 'Nepavyko įkelti testo.';
+      if (request === openRequest) dialogStatus.textContent = tx('instruction_quiz.load_error', 'Nepavyko įkelti testo.');
     }
   }
 
+  const open = taskId => displayQuiz({ taskId });
+  const openInstruction = instructionId => displayQuiz({ instructionId, attemptId: crypto.randomUUID() });
+
   dialogForm.addEventListener('submit', async event => {
     event.preventDefault();
-    if (!taskId || answering || submit.hidden) return;
+    if (!context || answering || submit.hidden) return;
     const answers = [...dialogQuestions.children].map(block => [...block.querySelectorAll('input:checked')].map(input => Number(input.value)));
     const unanswered = answers.findIndex(answer => !answer.length);
     if (unanswered >= 0) {
-      dialogStatus.textContent = 'Atsakykite į visus klausimus.';
+      dialogStatus.textContent = tx('instruction_quiz.answer_all', 'Atsakykite į visus klausimus.');
       dialogQuestions.children[unanswered].querySelector('input').focus();
       return;
     }
     answering = submit.disabled = close.disabled = true;
-    dialogStatus.textContent = 'Išsaugomas rezultatas…';
+    dialogStatus.textContent = tx('instruction_quiz.saving', 'Išsaugomas rezultatas…');
     try {
-      const result = await rpc('task_quiz_submit', { p_task_id: taskId, p_answers: answers });
+      const result = context.instructionId
+        ? await rpc('instruction_quiz_submit', {
+          p_instruction_id: context.instructionId, p_quiz_id: context.quizId, p_attempt_id: context.attemptId, p_answers: answers
+        })
+        : await rpc('task_quiz_submit', { p_task_id: context.taskId, p_answers: answers });
       showResult(result);
+      if (context.instructionId) return;
       const request = openRequest;
-      const reviewed = await rpc('task_quiz_open', { p_task_id: taskId }).catch(() => null);
+      const reviewed = await rpc('task_quiz_open', { p_task_id: context.taskId }).catch(() => null);
       if (reviewed && request === openRequest && dialog.open) await showReview(reviewed, request);
       try {
         await onCompleted();
@@ -294,13 +326,13 @@ export function initTaskQuizzes({ supabase, user, mode, canCreate, canTransfer, 
         dialogStatus.textContent += ' Užduočių sąrašas bus atnaujintas perkrovus puslapį.';
       }
     } catch {
-      dialogStatus.textContent = 'Nepavyko patvirtinti rezultato. Galite pateikti atsakymus dar kartą.';
+      dialogStatus.textContent = tx('instruction_quiz.submit_error', 'Nepavyko išsaugoti rezultato. Galite pateikti atsakymus dar kartą.');
     } finally {
       answering = submit.disabled = close.disabled = false;
     }
   });
 
-  if (!canCreate) return { open };
+  if (!canCreate) return { open, openInstruction };
   const builder = document.getElementById('taskQuizBuilder');
   const register = document.getElementById('taskQuizRegister');
   const choice = document.getElementById('taskQuizChoice');
@@ -575,12 +607,13 @@ export function initTaskQuizzes({ supabase, user, mode, canCreate, canTransfer, 
     previous.disabled = next.disabled = true;
     registerStatus.textContent = 'Įkeliamas registras…';
     try {
-      const { data, error } = await supabase.rpc('task_quiz_register', { p_mode: mode }).range(page * 25, page * 25 + 25);
+      const { data, error } = await supabase.rpc('instruction_quiz_result_list', { p_mode: mode }).range(page * 25, page * 25 + 25);
       if (request !== registerRequest) return;
       if (error) throw error;
       results.replaceChildren(...data.slice(0, 25).map(result => {
         const row = element('tr', '', 'border-t border-slate-700');
-        row.append(...[result.driver_name, result.quiz_title, date.format(new Date(result.submitted_at)), score(result)]
+        row.append(...[result.driver_name, result.quiz_title, date.format(new Date(result.submitted_at)), result.score || '—',
+          tx('instruction_quiz.source_' + result.source, result.source)]
           .map(value => element('td', value, 'p-2')));
         return row;
       }));
@@ -598,5 +631,5 @@ export function initTaskQuizzes({ supabase, user, mode, canCreate, canTransfer, 
   builder.classList.remove('hidden');
   register.classList.remove('hidden');
   void loadQuizzes();
-  return { open };
+  return { open, openInstruction, refreshRegister: () => register.open && loadRegister() };
 }

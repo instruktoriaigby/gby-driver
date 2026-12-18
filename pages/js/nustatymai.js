@@ -42,6 +42,7 @@ export async function initNustatymai({ supabase, user, profile }) {
     profile?.app_transport_mode ||
     profile?.effective_transport_mode ||
     'car_transporter';
+  const instructionMode = profile?.effective_transport_mode || profile?.app_transport_mode || transportMode;
 
   const isAdmin = role === 'admin';
 
@@ -162,7 +163,7 @@ export async function initNustatymai({ supabase, user, profile }) {
     const { data, error } = await supabase
       .from('instructions')
       .select('*')
-      .eq('transport_mode', transportMode)
+      .eq('transport_mode', instructionMode)
       .order('created_at', { ascending: false });
 
     if (error) {
@@ -174,7 +175,7 @@ export async function initNustatymai({ supabase, user, profile }) {
     instructions = (data || []).map(normalizeInstruction);
 
     console.log('Nustatymai instrukcijos užkrautos:', {
-      transportMode,
+      transportMode: instructionMode,
       count: instructions.length
     });
   }
@@ -187,7 +188,7 @@ export async function initNustatymai({ supabase, user, profile }) {
 
   await loadInstructionsFromSupabase();
   if (canManageInstructions) {
-    const { data, error } = await supabase.rpc('task_quiz_list', { p_mode: transportMode });
+    const { data, error } = await supabase.rpc('task_quiz_list', { p_mode: instructionMode });
     instructionQuizzes = data ?? [];
     quizListFailed = Boolean(error);
   }
@@ -299,9 +300,11 @@ export async function initNustatymai({ supabase, user, profile }) {
   populateInstructionQuizzes(null);
 
   if (editInstructionId) {
+    const focusTest = sessionStorage.getItem('focusInstructionTest') === editInstructionId;
+    sessionStorage.removeItem('focusInstructionTest');
     const item = instructions.find(x => String(x.id) === String(editInstructionId));
 
-    if (item && item.transport_mode === transportMode) {
+    if (item && item.transport_mode === instructionMode) {
       typeSelect.value = item.type || 'general';
       typeSelect.dispatchEvent(new Event('change'));
 
@@ -320,6 +323,10 @@ export async function initNustatymai({ supabase, user, profile }) {
       document.getElementById('load').value = item.load || '';
       document.getElementById('unload').value = item.unload || '';
       document.getElementById('cargoAvoid').value = item.avoid || '';
+      if (focusTest && canManageInstructions) {
+        const testField = instructionQuiz.disabled ? instructionTest : instructionQuiz;
+        testField.focus();
+      }
     } else {
       localStorage.removeItem('editInstructionId');
       editInstructionId = null;
@@ -353,7 +360,7 @@ export async function initNustatymai({ supabase, user, profile }) {
         .from('instructions')
         .delete()
         .eq('id', id)
-        .eq('transport_mode', transportMode);
+        .eq('transport_mode', instructionMode);
 
       if (error) {
         console.error('Instruction delete error:', error);
@@ -394,10 +401,10 @@ export async function initNustatymai({ supabase, user, profile }) {
       description,
       type,
       lang: langSelect.value || 'lt',
-      transport_mode: transportMode,
+      transport_mode: instructionMode,
       video_url: document.getElementById('video').value.trim() || null,
       test_url: instructionTest.value.trim() || null,
-      ...(instructionQuiz.value || instructions.find(item => item.id === editInstructionId)?.quizId
+      ...(instructionQuiz.value || instructions.find(item => String(item.id) === editInstructionId)?.quizId
         ? { quiz_id: instructionQuiz.value || null } : {}),
       pdf_url: document.getElementById('pdf').value.trim() || null,
       link_url: null,
@@ -432,7 +439,7 @@ export async function initNustatymai({ supabase, user, profile }) {
         .from('instructions')
         .update(payload)
         .eq('id', editInstructionId)
-        .eq('transport_mode', transportMode);
+        .eq('transport_mode', instructionMode);
 
       error = result.error;
     } else {

@@ -64,13 +64,52 @@
     <summary class="cursor-pointer font-semibold">Testų rezultatų registras</summary>
     <div class="mt-3 overflow-x-auto">
       <table class="w-full text-sm text-left">
-        <thead><tr><th class="p-2">Vairuotojas</th><th class="p-2">Testas</th><th class="p-2">Pateikimo data</th><th class="p-2">Rezultatas</th></tr></thead>
+        <thead><tr><th class="p-2">Vairuotojas</th><th class="p-2">Testas</th><th class="p-2">Pateikimo data</th><th class="p-2">Rezultatas</th><th class="p-2" data-i18n="instruction_quiz.source">Šaltinis</th></tr></thead>
         <tbody data-quiz-results></tbody>
       </table>
     </div>
     <button type="button" data-quiz-prev class="rounded-lg bg-slate-700 px-3 py-2" disabled>Ankstesnis</button>
     <button type="button" data-quiz-next class="rounded-lg bg-slate-700 px-3 py-2" disabled>Kitas</button>
     <p data-quiz-status role="status" aria-live="polite"></p>
+    <form id="verifiedQuizForm" class="mt-4 grid grid-cols-1 gap-3 border-t border-slate-700 pt-4 sm:grid-cols-2 lg:grid-cols-4">
+      <label class="block"><span data-i18n="instruction_quiz.driver">Vairuotojas</span>
+        <select name="driver" required class="block w-full rounded-lg border border-slate-600 bg-slate-800 p-2"></select>
+      </label>
+      <label class="block"><span data-i18n="instruction_quiz.instruction">Instrukcija</span>
+        <select name="instruction" required class="block w-full rounded-lg border border-slate-600 bg-slate-800 p-2"></select>
+      </label>
+      <label class="block"><span data-i18n="instruction_quiz.completed_on">Atlikimo data</span>
+        <input type="date" name="completedOn" required min="2000-01-01" class="block w-full rounded-lg border border-slate-600 bg-slate-800 p-2">
+      </label>
+      <label class="block"><span data-i18n="instruction_quiz.optional_score">Rezultatas (nebūtinas)</span>
+        <input name="score" maxlength="40" class="block w-full rounded-lg border border-slate-600 bg-slate-800 p-2">
+      </label>
+      <div class="sm:col-span-2 lg:col-span-4">
+        <button type="submit" class="rounded-lg bg-purple-600 px-3 py-2" data-i18n="instruction_quiz.record">Registruoti kitur atliktą testą</button>
+        <p data-verified-status role="status" class="mt-2"></p>
+      </div>
+    </form>
+  </details>
+
+  <details id="instructionQuizSkips" class="hidden mb-4 rounded-xl border border-slate-700 bg-slate-900 p-4">
+    <summary class="cursor-pointer font-semibold" data-i18n="instruction_quiz.skipped">Nepriskirtos instrukcijų užduotys</summary>
+    <div class="mt-3 overflow-x-auto">
+      <table class="w-full text-left text-sm">
+        <thead><tr>
+          <th class="p-2" data-i18n="instruction_quiz.driver">Vairuotojas</th>
+          <th class="p-2" data-i18n="instruction_quiz.instruction">Instrukcija</th>
+          <th class="p-2" data-i18n="instruction_quiz.completed_on">Atlikimo data</th>
+          <th class="p-2" data-i18n="instruction_quiz.skipped_on">Praleidimo data</th>
+          <th class="p-2" data-i18n="instruction_quiz.assignment">Priskyrimas</th>
+        </tr></thead>
+        <tbody data-skip-rows></tbody>
+      </table>
+    </div>
+    <div class="mt-3 flex gap-2">
+      <button type="button" class="rounded-lg bg-slate-700 px-3 py-2 disabled:opacity-50" data-skip-prev data-i18n="instruction_quiz.previous" disabled>Ankstesnis</button>
+      <button type="button" class="rounded-lg bg-slate-700 px-3 py-2 disabled:opacity-50" data-skip-next data-i18n="instruction_quiz.next" disabled>Kitas</button>
+    </div>
+    <p data-skip-status class="mt-2" role="status"></p>
   </details>
 
   <div

@@ -12,7 +12,7 @@ begin
   if strpos(definition, columns) = 0 or strpos(definition, values_clause) = 0 then
     raise exception 'quiz_submit_source_changed';
   end if;
-  execute replace(replace(definition, columns, '(task_id, driver_name, submitted_at, correct_count, question_count, answers)',
+  execute replace(replace(definition, columns, '(task_id, driver_name, submitted_at, correct_count, question_count, answers)'),
     values_clause, 'values (assignment.id, participant, completed_time, score, position, p_answers)');
 end;
 $$;

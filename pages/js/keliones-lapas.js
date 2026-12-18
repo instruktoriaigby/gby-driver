@@ -100,7 +100,7 @@ export async function initKelionesLapas({ supabase, user, profile } = {}) {
       byYear.get(row.year).push(row);
     }
     return (journey, name, id) => name
-      ? driverWarningHtml(driverWarnings.lookup(byYear.get(tripYear(journey)) ?? [], name, id), tr, true) : '';
+      ? driverWarningHtml(driverWarnings.lookup(byYear.get(tripYear(journey)) ?? [], name, id, journey.transport_mode), tr, true) : '';
   }
   const isAdmin = profile.role === 'admin';
   const instructorFleet = profile.role === 'instructor' ? 'car_transporter'
@@ -117,7 +117,7 @@ export async function initKelionesLapas({ supabase, user, profile } = {}) {
   let canReview = isAdmin;
   const mode = (profile.effective_transport_mode || profile.transport_mode) === 'truck'
     ? 'truck' : 'car_transporter';
-  const useStartFuelTotal = mode === 'car_transporter';
+  const maxFuelBalance = 9999999.999;
   const refreshRating = canManageReports || canDrive ? initJourneyRating({
     panel: find('DriverRating'), tr, rpc, isAdmin, driverNameLink, personal: !canManageReports,
     defaultFleet: canManageReports ? instructorFleet : mode
@@ -157,9 +157,14 @@ export async function initKelionesLapas({ supabase, user, profile } = {}) {
   const incidentInputs = incidents.elements;
   const dossier = initDriverDossier({ find, tr, t, rpc, number, km, locale, incidentFields: INCIDENT_FIELDS,
     incidentInputs, driverNameLink, dossierModes: isAdmin ? ['truck', 'car_transporter'] : [instructorFleet].filter(Boolean),
-    refreshWarnings: driverWarnings.refresh });
-  function driverNameLink(name, year, driverId, { journeyId, secondary, mode, counts, dossierYear = journeyId ? null : year } = {}) {
-    const label = counts ? makeElement('span', name) : driverWarnings.name(name, year, driverId);
+    refreshWarnings: () => {
+      driverWarnings.refresh();
+      if (canManageReports && historyMisconductFilter.value !== 'all') applyHistoryFilters();
+    } });
+  function driverNameLink(name, year, driverId, {
+    journeyId, secondary, mode, counts, warningFleet = mode, dossierYear = journeyId ? null : year
+  } = {}) {
+    const label = counts ? makeElement('span', name) : driverWarnings.name(name, year, driverId, false, warningFleet);
     if (counts) label.append(...driverWarningMarkers(counts, tr));
     if (!name || !canManageReports) return label;
     const button = makeElement('button', '', 'text-left underline underline-offset-2');
@@ -176,7 +181,7 @@ export async function initKelionesLapas({ supabase, user, profile } = {}) {
 
   function tripDriverTitle(truck, name, fleet, year, driverId, journeyId) {
     const heading = makeElement('p', '', 'font-semibold');
-    heading.append(truck + ' · ', driverNameLink(name, year, driverId, { journeyId, mode: journeyId ? undefined : fleet }),
+    heading.append(truck + ' · ', driverNameLink(name, year, driverId, { journeyId, mode: journeyId ? undefined : fleet, warningFleet: fleet }),
       ' · ' + tr('fleetNames.' + fleet));
     return heading;
   }
@@ -200,6 +205,8 @@ export async function initKelionesLapas({ supabase, user, profile } = {}) {
   const startManager = find('StartManager');
   const historyFilter = find('HistoryFilter');
   const historyApprovalFilter = find('HistoryApprovalFilter');
+  const historyMisconductFilter = find('HistoryMisconductFilter');
+  find('HistoryMisconductField').hidden = !canManageReports;
   let creatingReport = false;
   let crewAvailable = true;
   const startReviews = find('StartReviews');
@@ -426,7 +433,7 @@ export async function initKelionesLapas({ supabase, user, profile } = {}) {
     lookupVersion++;
     checkedTruck = '';
     previous = null;
-    [startFields.odometer, startFields.totalFuel, startFields.leftFuel, startFields.rightFuel].forEach(clearInherited);
+    [startFields.odometer, startFields.totalFuel].forEach(clearInherited);
     handoverStatus.textContent = '';
     applyStartDateRules();
     applyStartBrand();
@@ -670,36 +677,20 @@ export async function initKelionesLapas({ supabase, user, profile } = {}) {
     clearStartFuelSummary();
     const brandField = startFields.brand;
     const sameFleet = previous?.transport_mode === mode && FLEET_BRANDS[mode].includes(previous.truck_brand);
-    const calculated = sameFleet && previous.calculated_fuel != null;
-    const inherit = sameFleet && (calculated || (previous.start_left_reading != null && previous.start_right_reading != null));
+    const carriedTotal = sameFleet ? previous.calculated_fuel : null;
+    const inherit = sameFleet && (carriedTotal != null || (mode === 'car_transporter'
+      && previous.start_left_reading != null && previous.start_right_reading != null));
     if (inherit) brandField.value = previous.truck_brand;
     else if (brandField.disabled) brandField.value = '';
     brandField.disabled = inherit;
-    const previousTotal = inherit ? previous.calculated_fuel
+    const previousTotal = inherit ? carriedTotal
       ?? (Number(previous.start_left_reading) + Number(previous.start_right_reading)).toFixed(3) : '';
-    find('StartTotalFuel').hidden = startFields.totalFuel.disabled = !useStartFuelTotal;
-    find('StartSplitFuel').hidden = startFields.leftFuel.disabled = startFields.rightFuel.disabled = useStartFuelTotal;
-    if (useStartFuelTotal) {
-      clearInherited(startFields.totalFuel);
-      startFields.totalFuel.max = startFields.correctedTotal.max = tankReadingMax(mode, brandField.value);
-      if (inherit) {
-        startFields.totalFuel.value = previousTotal;
-        startFields.totalFuel.readOnly = true;
-      }
-    } else {
-      setupTanks('Start', startFields, mode, brandField.value);
-      for (const [input, reading] of [
-        [startFields.leftFuel, previous?.start_left_reading],
-        [startFields.rightFuel, previous?.start_right_reading]
-      ]) {
-        clearInherited(input);
-        if (inherit) {
-          input.value = calculated ? 0 : reading;
-          input.readOnly = true;
-        }
-        input.closest('label').hidden = Boolean(calculated);
-      }
-      setupTanks('Override', { leftFuel: startFields.correctedLeft, rightFuel: startFields.correctedRight }, mode, brandField.value);
+    clearInherited(startFields.totalFuel);
+    const max = mode === 'truck' ? maxFuelBalance : tankReadingMax(mode, brandField.value);
+    startFields.totalFuel.max = startFields.correctedTotal.max = max;
+    if (inherit) {
+      startFields.totalFuel.value = previousTotal;
+      startFields.totalFuel.readOnly = true;
     }
     const correction = find('StartFuelOverride');
     const inheritedFrom = inherit && !creatingReport ? previous.previous_journey_id : '';
@@ -707,14 +698,12 @@ export async function initKelionesLapas({ supabase, user, profile } = {}) {
       correction.dataset.previous = inheritedFrom;
       startFields.requestFuelCorrection.checked = false;
       startFields.correctedTotal.value = previousTotal;
-      startFields.correctedLeft.value = previous?.start_left_reading ?? '';
-      startFields.correctedRight.value = previous?.start_right_reading ?? '';
     }
     correction.hidden = startFields.requestFuelCorrection.disabled = !inheritedFrom;
     updateStartCorrectionInputs();
     if (checkedTruck) {
-      handoverStatus.textContent = calculated
-        ? tr('fullTank.handover').replace('{total}', liters(previous.calculated_fuel))
+      handoverStatus.textContent = carriedTotal != null
+        ? tr('fullTank.handover').replace('{total}', liters(carriedTotal))
         : tr(inherit ? 'readingsImported' : previous ? 'odometerImported' : 'enterReadings');
     }
   }
@@ -723,12 +712,7 @@ export async function initKelionesLapas({ supabase, user, profile } = {}) {
     const checkbox = startFields.requestFuelCorrection;
     const hidden = checkbox.disabled || !checkbox.checked;
     find('StartFuelOverrideInputs').hidden = hidden;
-    find('OverrideTotalFuel').hidden = !useStartFuelTotal;
-    startFields.correctedTotal.disabled = hidden || !useStartFuelTotal;
-    for (const input of [startFields.correctedLeft, startFields.correctedRight]) {
-      input.closest('label').hidden = useStartFuelTotal;
-      input.disabled = hidden || useStartFuelTotal;
-    }
+    startFields.correctedTotal.disabled = hidden;
   }
 
   async function rpc(name, args) {
@@ -1586,6 +1570,10 @@ export async function initKelionesLapas({ supabase, user, profile } = {}) {
   function renderTrip(journey, expenses, crew = []) {
     closeEdit();
     closeAdminExpenseEditor();
+    if (selected?.id !== journey?.id) {
+      finishFields.fuelEntry.value = (journey?.transport_mode || journey?.journey_report_fleet || mode) === 'truck'
+        ? 'total' : 'split';
+    }
     selected = journey;
     renderClaims(journey);
     selectedCrew = crew;
@@ -1676,7 +1664,7 @@ export async function initKelionesLapas({ supabase, user, profile } = {}) {
       if (label === 'driver' || label === 'coDriver') {
         description.append(driverNameLink(value, tripYear(journey),
           label === 'driver' ? journey.driver_id : secondCrewMember?.driver_id,
-          { journeyId: journey.id, secondary: label === 'coDriver' }));
+          { journeyId: journey.id, secondary: label === 'coDriver', warningFleet: journey.transport_mode || journey.journey_report_fleet }));
       } else description.textContent = value;
       group.append(
         makeElement('dt', tr(label), 'text-sm text-slate-300'),
@@ -1857,6 +1845,7 @@ export async function initKelionesLapas({ supabase, user, profile } = {}) {
     return {
       status: historyFilter.value,
       approval: historyApprovalFilter.value,
+      misconduct: canManageReports ? historyMisconductFilter.value : 'all',
       from: closedFrom.value || null,
       to: closedTo.value || null,
       search: query,
@@ -1975,7 +1964,7 @@ export async function initKelionesLapas({ supabase, user, profile } = {}) {
         const cell = makeElement('td', '', 'border-t border-slate-700 px-3 py-2 whitespace-nowrap');
         if (display && (key === 'driver' || key === 'coDriver')) {
           cell.append(driverNameLink(display, tripYear(journey), key === 'driver' ? journey.driver_id : undefined,
-            { journeyId: journey.id, secondary: key === 'coDriver' }));
+            { journeyId: journey.id, secondary: key === 'coDriver', warningFleet: journey.transport_mode }));
         } else cell.textContent = display || '—';
         return cell;
       }));
@@ -2199,37 +2188,32 @@ export async function initKelionesLapas({ supabase, user, profile } = {}) {
     if (!root.isConnected || start.hidden || busy) return;
     try {
       if (!await loadHandover() || !showFuel) return;
-      const { brand, totalFuel, leftFuel, rightFuel } = startFields;
-      const primary = useStartFuelTotal ? totalFuel : leftFuel;
-      const entered = (useStartFuelTotal ? [primary] : [primary, rightFuel])
-        .filter(input => !input.readOnly && input.value !== '');
-      if (entered.some(input => !input.validity.valid)) {
+      const { brand, totalFuel } = startFields;
+      const entered = !totalFuel.readOnly && totalFuel.value !== '';
+      if (entered && !totalFuel.validity.valid) {
         handoverStatus.textContent = tr('invalidFuel');
         return;
       }
-      if (entered.length && !brand.value) {
+      if (entered && !brand.value) {
         handoverStatus.textContent = tr('chooseBrand');
         return;
       }
       const request = ++startFuelRequest;
       try {
-        const [summary] = await rpc('journey_start_fuel_summary', {
-          p_truck: checkedTruck, p_mode: mode, p_brand: brand.value || null,
-          p_previous_id: previous?.previous_journey_id ?? null,
-          p_left: entered.includes(primary) ? primary.valueAsNumber : null,
-          p_right: useStartFuelTotal ? (entered.length ? 0 : null) : entered.includes(rightFuel) ? rightFuel.valueAsNumber : null,
-          p_managed: creatingReport
-        });
-        if (request !== startFuelRequest || !root.isConnected) return;
-        for (const [id, value] of [
-          ['StartFuelLarge', summary.left_liters], ['StartFuelSmall', summary.right_liters],
-          ['StartFuelCombined', summary.total_liters]
-        ]) {
-          find(id).textContent = value == null ? '—' : liters(value);
+        let total = totalFuel.valueAsNumber;
+        if (!entered || mode !== 'truck') {
+          const [summary] = await rpc('journey_start_fuel_summary', {
+            p_truck: checkedTruck, p_mode: mode, p_brand: brand.value || null,
+            p_previous_id: previous?.previous_journey_id ?? null,
+            p_left: entered ? totalFuel.valueAsNumber : null,
+            p_right: entered ? 0 : null,
+            p_managed: creatingReport
+          });
+          total = summary.total_liters;
         }
-        find('StartFuelLarge').parentElement.hidden = find('StartFuelSmall').parentElement.hidden = useStartFuelTotal;
-        find('StartFuelPreviousNote').hidden = entered.length > 0 || summary.total_liters == null
-          || (summary.left_liters != null && summary.right_liters != null);
+        if (request !== startFuelRequest || !root.isConnected) return;
+        find('StartFuelCombined').textContent = total == null ? '—' : liters(total);
+        find('StartFuelPreviousNote').hidden = entered || total == null;
         startFuelSummary.hidden = false;
       } catch (error) {
         if (request === startFuelRequest) mutationFailed(error);
@@ -2294,7 +2278,8 @@ export async function initKelionesLapas({ supabase, user, profile } = {}) {
     find('FinishEcoField').hidden = finishFields.ecoScore.disabled = !managed;
     finishFields.boardRate.disabled = !managed;
     finishFields.odometer.min = selected?.start_odometer ?? 0;
-    find('SaveProgress').hidden = total || !isAdmin || selected?.driver_id !== user.id;
+    find('SaveProgress').hidden = (total && (selected?.transport_mode || selected?.journey_report_fleet || mode) !== 'truck')
+      || !isAdmin || selected?.driver_id !== user.id;
   }
 
   async function loadVehicleTankCapacity(journey) {
@@ -2362,7 +2347,13 @@ export async function initKelionesLapas({ supabase, user, profile } = {}) {
     if (!requestStartFuel.hidden) {
       requestStartFuelForm.reset();
       const inputs = requestStartFuelForm.elements;
-      setupTanks('Adjust', inputs, journey.transport_mode, journey.truck_brand);
+      const total = journey.transport_mode === 'truck';
+      inputs.totalFuel.closest('label').hidden = inputs.totalFuel.disabled = !total;
+      inputs.totalFuel.value = journey.start_fuel ?? '';
+      for (const input of [inputs.leftFuel, inputs.rightFuel]) {
+        input.closest('label').hidden = input.disabled = total;
+      }
+      if (!total) setupTanks('Adjust', inputs, journey.transport_mode, journey.truck_brand);
       inputs.leftFuel.value = journey.start_left_reading ?? '';
       inputs.rightFuel.value = journey.start_right_reading ?? '';
     }
@@ -2375,7 +2366,8 @@ export async function initKelionesLapas({ supabase, user, profile } = {}) {
     const fields = requestStartFuelForm.elements;
     return run(async () => {
       await rpc('journey_request_start_fuel', { p_id: id,
-        p_left: fields.leftFuel.valueAsNumber, p_right: fields.rightFuel.valueAsNumber });
+        p_left: fields.totalFuel.disabled ? fields.leftFuel.valueAsNumber : fields.totalFuel.valueAsNumber,
+        p_right: fields.totalFuel.disabled ? fields.rightFuel.valueAsNumber : null });
       await loadTrip(id);
     }, mutationFailed);
   });
@@ -2742,9 +2734,7 @@ export async function initKelionesLapas({ supabase, user, profile } = {}) {
     if (TRUCK_NUMBER_PATTERN.test(truck)) lookupTimer = setTimeout(checkTruck, 350);
   });
   checkReadings.addEventListener('click', () => checkTruck(true));
-  for (const input of [startFields.totalFuel, startFields.leftFuel, startFields.rightFuel]) {
-    input.addEventListener('input', clearStartFuelSummary);
-  }
+  startFields.totalFuel.addEventListener('input', clearStartFuelSummary);
   startFields.truck.addEventListener('change', () => {
     const truck = truckNumber(startFields.truck.value);
     if (TRUCK_NUMBER_PATTERN.test(truck)) startFields.truck.value = truck;
@@ -2755,7 +2745,7 @@ export async function initKelionesLapas({ supabase, user, profile } = {}) {
   }, loadFailed));
 
   search.addEventListener('input', applyHistoryFilters);
-  for (const filter of [historyFilter, historyApprovalFilter, closedFrom, closedTo]) {
+  for (const filter of [historyFilter, historyApprovalFilter, historyMisconductFilter, closedFrom, closedTo]) {
     filter.addEventListener('change', applyHistoryFilters);
   }
   editButton.addEventListener('click', () => {
@@ -2948,26 +2938,27 @@ export async function initKelionesLapas({ supabase, user, profile } = {}) {
         return;
       }
       startRequestId ||= crypto.randomUUID();
+      // Truck RPCs accept a total in liters when the right reading is null.
+      const rightReading = mode === 'truck' ? null : 0;
       const args = {
         p_id: startRequestId, p_truck: checkedTruck,
         p_previous_id: previous?.previous_journey_id || null, p_odometer: startFields.odometer.valueAsNumber,
         p_mode: mode, p_brand: startFields.brand.value,
-        // The existing RPC adds both readings in liters for car transporters.
-        p_left: (useStartFuelTotal ? startFields.totalFuel : startFields.leftFuel).valueAsNumber,
-        p_right: useStartFuelTotal ? 0 : startFields.rightFuel.valueAsNumber,
+        p_left: startFields.totalFuel.valueAsNumber,
+        p_right: rightReading,
         p_start_date: startDate
       };
       const managed = creatingReport;
-      const correctedPrimary = useStartFuelTotal ? startFields.correctedTotal : startFields.correctedLeft;
-      const correction = !correctedPrimary.disabled
-        && (!useStartFuelTotal || correctedPrimary.valueAsNumber !== startFields.totalFuel.valueAsNumber);
+      const { correctedTotal } = startFields;
+      const correction = !correctedTotal.disabled
+        && correctedTotal.valueAsNumber !== startFields.totalFuel.valueAsNumber;
       const result = managed
         ? await rpc('journey_create_report', { ...args, p_driver_ids: crew })
         : await rpc(mode === 'truck' ? 'journey_start_with_manager' : 'journey_start_with_fuel_review', {
           ...args, p_co_driver: startFields.coDriver.value, p_basis: basis,
           ...(mode === 'truck' ? { p_manager_id: startFields.tripManager.value } : {}),
-          p_corrected_left: correction ? correctedPrimary.valueAsNumber : null,
-          p_corrected_right: correction ? (useStartFuelTotal ? 0 : startFields.correctedRight.valueAsNumber) : null
+          p_corrected_left: correction ? correctedTotal.valueAsNumber : null,
+          p_corrected_right: correction ? rightReading : null
         });
       startRequestId = undefined;
       start.reset();
@@ -3080,20 +3071,22 @@ export async function initKelionesLapas({ supabase, user, profile } = {}) {
     const canCloseReport = crewAvailable && canEditMetrics;
     if (!selected || (!canCloseReport && selected.driver_id !== user.id) || selected.ended_at
       || Date.parse(selected.started_at) > Date.now()
-      || (interim ? !isAdmin || selected.driver_id !== user.id : !window.confirm(tr('confirmFinish')))) return;
+      || (interim ? find('SaveProgress').hidden : !window.confirm(tr('confirmFinish')))) return;
     return run(async () => {
       const total = finishFields.fuelEntry.value === 'total';
       const operation = interim ? 'journey_save_report_progress' : 'journey_finish_measured';
       const result = await rpc(operation, {
         p_id: selected.id, p_odometer: finishFields.odometer.valueAsNumber,
         p_mode: selected.transport_mode || selected.journey_report_fleet || mode, p_brand: selected.truck_brand || finishFields.brand.value,
-        p_left: total ? null : finishFields.leftFuel.valueAsNumber,
+        p_left: total ? (interim ? finishFields.totalFuel.valueAsNumber : null) : finishFields.leftFuel.valueAsNumber,
         p_right: total ? null : finishFields.rightFuel.valueAsNumber,
         ...(interim ? {} : { p_total: total ? finishFields.totalFuel.valueAsNumber : null }),
         p_board_l100: canEditMetrics && finishFields.boardRate.value ? finishFields.boardRate.valueAsNumber : null,
         p_eco_score: canEditMetrics && finishFields.ecoScore.value ? finishFields.ecoScore.valueAsNumber : null
       });
+      const fuelEntry = finishFields.fuelEntry.value;
       finish.reset();
+      finishFields.fuelEntry.value = fuelEntry;
       if (!interim) resetExpenseForm();
       await refresh(result.id);
       setStatus(interim ? 'reports.progressSaved' : 'tripFinished');

@@ -65,9 +65,9 @@ function dossierDocument({ heading, time, rows, sections, counts }, locale, tr) 
             ${rows.map(([key, value]) => `<tr><th scope="row">${escapeHtml(key)}</th><td>${escapeHtml(value)}</td></tr>`).join('')}
             ${sections.map(({ title, entries, emptyText }) => `
               <tr class="section-heading"><td colspan="2"><h2>${escapeHtml(title)}</h2></td></tr>
-              ${entries.length ? entries.map(([date, details]) =>
+              ${entries.length ? entries.map(([date, details, warnings]) =>
                 Array.isArray(details)
-                  ? `<tr class="event-row"><td colspan="2"><span class="event-date">${escapeHtml(date)}</span>
+                  ? `<tr class="event-row"><td colspan="2"><span class="event-date">${escapeHtml(date)}${warnings ? driverWarningHtml(warnings, tr) : ''}</span>
                       <dl class="event-fields">${details.map(([label, value]) =>
                         `<div><dt>${escapeHtml(label)}</dt><dd>${escapeHtml(value)}</dd></div>`).join('')}</dl></td></tr>`
                   : `<tr class="event-row"><th scope="row">${escapeHtml(date)}</th><td class="event-detail">${escapeHtml(details)}</td></tr>`).join('')
@@ -95,7 +95,11 @@ export function initDriverDossier({ find, tr, t, rpc, number, km, locale, incide
   const fleetOptions = find('DossierFleetOptions');
   const conductPanel = find('DossierConduct');
   const conductForm = conductPanel.querySelector('form');
-  let conductTarget;
+  const conductNotice = conductForm.querySelector('[data-conduct-status]');
+  const conductDate = conductForm.elements.occurredOn;
+  const saveConduct = conductForm.querySelector('[value="save"]');
+  const removeConduct = conductForm.querySelector('[value="remove"]');
+  let conductTarget, editingMisconduct, misconductRequestId;
   const metrics = find('DossierMetrics');
   const events = find('DossierEvents');
   const pdf = find('DossierPdf');
@@ -291,6 +295,7 @@ export function initDriverDossier({ find, tr, t, rpc, number, km, locale, incide
     const pastDefects = data.past_cargo_defect_entries ?? [];
     const registeredDefects = data.driver_defects ?? [];
     const claims = data.claim_entries ?? [];
+    const misconduct = data.misconduct_entries ?? [];
     const journeyHistory = data.journey_history;
     const hasTripRatings = Array.isArray(journeyHistory) && 'trip_rating_average' in data;
     const tripRating = journey => journey.score == null ? tr('dossier.ratingPending')
@@ -327,9 +332,18 @@ export function initDriverDossier({ find, tr, t, rpc, number, km, locale, incide
     ];
     const statuses = [['I', 'claimPreliminary'], ['G', 'claimClosed'], ['G/A', 'claimPartiallyClosed'], [null, 'noClaimStatus']];
     return [
-      ...(data.conduct?.active ? [{
+      ...(data.conduct?.active && !misconduct.some(entry => entry.fraud && entry.comment === data.conduct.comment) ? [{
         title: tr('incidentHistory.conductWarning'),
         entries: [['', [[tr('dossier.instructorComment'), data.conduct.comment]]]]
+      }] : []),
+      ...(misconduct.length ? [{
+        title: tr('dossier.misconduct'),
+        entries: misconduct.map(entry => [
+          dateOnly(entry.occurred_on),
+          [[tr('dossier.instructorComment'), entry.comment]],
+          { misconduct_count: 1, misconduct_fraud_count: entry.fraud ? 1 : 0 },
+          entry
+        ])
       }] : []),
       ...('active_tasks' in data ? [{
         title: tr('dossier.activeTasks'),
@@ -429,13 +443,14 @@ export function initDriverDossier({ find, tr, t, rpc, number, km, locale, incide
     }
     const list = document.createElement('ul');
     list.className = 'divide-y divide-slate-700 text-sm';
-    for (const [date, details] of entries) {
+    for (const [date, details, warnings, misconduct] of entries) {
       const item = document.createElement('li');
       item.className = 'py-1 whitespace-pre-wrap break-words';
       if (Array.isArray(details)) {
         const heading = document.createElement('p');
         heading.className = 'font-medium';
         heading.textContent = date;
+        if (warnings) heading.append(...driverWarningMarkers(warnings, tr));
         const fields = document.createElement('dl');
         fields.className = 'grid gap-x-3 gap-y-1 py-1 sm:grid-cols-[minmax(8rem,auto)_1fr]';
         for (const [label, value] of details) {
@@ -447,6 +462,19 @@ export function initDriverDossier({ find, tr, t, rpc, number, km, locale, incide
           fields.append(term, detail);
         }
         item.append(heading, fields);
+        if (misconduct?.id && conductTarget) {
+          const editEntry = document.createElement('button');
+          editEntry.type = 'button';
+          editEntry.className = 'journey-secondary';
+          editEntry.textContent = tr('dossier.editMisconduct');
+          editEntry.addEventListener('click', () => {
+            conductPanel.open = true;
+            conductDate.value = misconduct.occurred_on;
+            loadMisconductDate(misconduct.id);
+            conductForm.elements.comment.focus();
+          });
+          item.append(editEntry);
+        }
       } else {
         item.textContent = date + ' · ' + details;
       }
@@ -456,19 +484,37 @@ export function initDriverDossier({ find, tr, t, rpc, number, km, locale, incide
     return section;
   }
 
-  function showDossier(data, mode) {
+  function loadMisconductDate(entryId) {
+    editingMisconduct = conductTarget?.data.misconduct_entries?.find(entry =>
+      entry.occurred_on === conductDate.value && (!entryId || entry.id === entryId));
+    misconductRequestId = undefined;
+    conductForm.elements.comment.value = editingMisconduct?.comment ?? '';
+    conductForm.elements.fraud.checked = editingMisconduct?.fraud === true;
+    saveConduct.textContent = tr(editingMisconduct ? 'dossier.updateMisconduct' : 'dossier.saveMisconduct');
+    removeConduct.hidden = !editingMisconduct?.id;
+    conductNotice.textContent = '';
+  }
+
+  function showDossier(data, query) {
+    const { mode } = query;
     const heading = tr('dossier.title') + ' – ' + data.driver_name;
     const time = [tr('dossier.period').replace('{year}', data.year).replace('{end}', dateOnly(data.as_of)),
       mode && tr('fleetNames.' + mode)].filter(Boolean).join(' · ');
     const rows = reportRows(data);
     const sections = reportEvents(data);
-    report = { heading, time, rows, sections, counts: data };
-    conductTarget = data.conduct_driver_id ? { data, mode } : undefined;
+    const misconduct = data.misconduct_entries ?? [];
+    const counts = { ...data, misconduct_count: misconduct.length,
+      misconduct_fraud_count: misconduct.filter(entry => entry.fraud).length };
+    report = { heading, time, rows, sections, counts };
+    conductTarget = data.conduct_driver_id || data.misconduct_historical_key ? { data, query } : undefined;
     conductPanel.hidden = !conductTarget;
-    conductForm.elements.comment.value = data.conduct?.comment ?? '';
-    conductForm.querySelector('[value="clear"]').hidden = !data.conduct?.active;
-    conductForm.querySelector('[data-conduct-status]').textContent = '';
-    title.replaceChildren(heading, ...driverWarningMarkers(data, tr));
+    conductForm.reset();
+    conductDate.min = data.year + '-01-01';
+    conductDate.max = data.as_of;
+    conductDate.value = data.as_of;
+    conductForm.querySelector('[value="clear"]').hidden = !data.conduct?.active || Boolean(data.conduct.entry_id);
+    loadMisconductDate();
+    title.replaceChildren(heading, ...driverWarningMarkers(counts, tr));
     period.textContent = time;
     status.textContent = '';
     fleetOptions.hidden = true;
@@ -490,6 +536,7 @@ export function initDriverDossier({ find, tr, t, rpc, number, km, locale, incide
   }
 
   async function open({ name = null, year = null, driverId = null, journeyId = null, secondary = false, mode = null }, trigger) {
+    const query = { name, year, driverId, journeyId, secondary, mode };
     const version = ++dialogRequest;
     report = undefined;
     opener = trigger;
@@ -512,7 +559,7 @@ export function initDriverDossier({ find, tr, t, rpc, number, km, locale, incide
     });
     try {
       const data = await load(mode);
-      if (current()) showDossier(data, mode);
+      if (current()) showDossier(data, query);
     } catch (error) {
       if (!current()) return;
       const unavailable = error?.message === 'journey_dossier_driver_unavailable';
@@ -530,7 +577,7 @@ export function initDriverDossier({ find, tr, t, rpc, number, km, locale, incide
               ' · ' + tr('dossier.fleetJourneyCount').replace('{count}', quantity(count)));
             button.addEventListener('click', () => {
               if (!current()) return;
-              showDossier(data, fleet);
+              showDossier(data, { ...query, mode: fleet });
               pdf.focus();
             });
             return button;
@@ -545,31 +592,59 @@ export function initDriverDossier({ find, tr, t, rpc, number, km, locale, incide
     }
   }
 
+  conductDate.addEventListener('input', () => loadMisconductDate());
+  conductForm.addEventListener('input', () => { misconductRequestId = undefined; });
   conductForm.addEventListener('submit', async event => {
     event.preventDefault();
     const target = conductTarget;
     if (!target || conductForm.inert) return;
-    const { data, mode } = target;
-    const active = event.submitter?.value !== 'clear';
+    const { data, query } = target;
+    const clear = event.submitter?.value === 'clear';
+    const remove = event.submitter?.value === 'remove';
+    const selectedDay = conductDate.value;
     const comment = conductForm.elements.comment.value.trim();
-    const notice = conductForm.querySelector('[data-conduct-status]');
-    if (active && !comment) {
-      notice.textContent = tr('dossier.instructorComment');
+    if (!clear && editingMisconduct && editingMisconduct.occurred_on !== selectedDay) {
+      loadMisconductDate();
+      return;
+    }
+    if (remove && (!editingMisconduct?.id || editingMisconduct.occurred_on !== selectedDay)) return;
+    if (!clear && !remove && !comment) {
+      conductNotice.textContent = tr('dossier.instructorComment');
       conductForm.elements.comment.focus();
       return;
     }
     conductForm.inert = true;
     try {
-      await rpc('journey_set_driver_conduct', {
-        p_driver_id: data.conduct_driver_id, p_active: active, p_comment: comment,
-        p_expected: data.conduct?.changed_at ?? null
-      });
+      if (clear) {
+        await rpc('journey_set_driver_conduct', {
+          p_driver_id: data.conduct_driver_id, p_active: false, p_comment: null, p_expected: data.conduct?.changed_at ?? null
+        });
+      } else {
+        await rpc('journey_update_misconduct', {
+          p_id: editingMisconduct?.id ?? (misconductRequestId ??= crypto.randomUUID()),
+          p_expected: editingMisconduct?.version ?? null,
+          p_driver_id: data.conduct_driver_id ?? null, p_historical_key: data.misconduct_historical_key ?? null,
+          p_journey_id: query.journeyId, p_driver_name: query.name, p_secondary: query.secondary,
+          p_year: data.year, p_mode: query.mode, p_occurred_on: selectedDay,
+          p_comment: comment, p_fraud: conductForm.elements.fraud.checked, p_remove: remove
+        });
+      }
       refreshWarnings();
       if (conductTarget === target && dialog.open) {
-        await open({ name: data.driver_name, driverId: data.conduct_driver_id, year: data.year, mode }, opener);
+        const reload = open({ ...query, year: data.year }, opener);
+        const version = dialogRequest;
+        await reload;
+        if (version === dialogRequest && dialog.open && conductTarget) {
+          conductPanel.open = true;
+          conductDate.value = selectedDay;
+          loadMisconductDate();
+          conductNotice.textContent = tr(clear ? 'dossier.fraudCleared' : remove ? 'dossier.misconductRemoved' : 'dossier.misconductSaved');
+        }
       }
     } catch (error) {
-      if (conductTarget === target) notice.textContent = tr(error?.message === 'journey_edit_conflict' ? 'concurrentUpdate' : 'saveError');
+      if (conductTarget === target) {
+        conductNotice.textContent = tr(error?.message === 'journey_edit_conflict' ? 'concurrentUpdate' : 'saveError');
+      }
     } finally {
       conductForm.inert = false;
     }

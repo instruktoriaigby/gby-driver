@@ -217,6 +217,14 @@
           <option value="unapproved" data-i18n="trip.list.unapprovedJourneys">Nepatvirtinti reisai</option>
         </select>
       </label>
+      <label id="journeyHistoryMisconductField" class="journey-field" hidden>
+        <span data-i18n="trip.dossier.misconduct">Nusižengimai</span>
+        <select id="journeyHistoryMisconductFilter">
+          <option value="all" data-i18n="trip.reportCrew.all">Visi</option>
+          <option value="misconduct" data-i18n="trip.list.withMisconduct">Su nusižengimais</option>
+          <option value="fraud" data-i18n="trip.list.withFraud">Su sukčiavimo žyma</option>
+        </select>
+      </label>
       <label class="journey-field">
         <span data-i18n="trip.reports.closedFrom">Uždaryta nuo</span>
         <input id="journeyClosedFrom" type="date">
@@ -393,14 +401,24 @@
     <div id="journeyDossierFleetOptions" class="mt-3 flex flex-wrap gap-2" role="group"
       aria-labelledby="journeyDossierStatus" hidden></div>
     <details id="journeyDossierConduct" class="mt-3 rounded-lg border border-slate-700 p-3" hidden>
-      <summary class="cursor-pointer">Sukčiavimo atvejo žyma</summary>
+      <summary class="cursor-pointer" data-i18n="trip.dossier.misconduct">Nusižengimai</summary>
       <form class="mt-2 grid gap-2">
-        <label>Instruktoriaus komentaras
-          <textarea name="comment" rows="2" maxlength="1000" class="block w-full rounded border border-slate-600 bg-slate-800 p-2"></textarea>
+        <label class="journey-field">
+          <span data-i18n="trip.incidentHistory.date">Įvykio data</span>
+          <input type="date" name="occurredOn" required>
+        </label>
+        <label class="journey-field">
+          <span data-i18n="trip.dossier.instructorComment">Instruktoriaus komentaras</span>
+          <textarea name="comment" rows="2" maxlength="1000" required class="block w-full rounded border border-slate-600 bg-slate-800 p-2"></textarea>
+        </label>
+        <label class="flex items-center gap-2">
+          <input type="checkbox" name="fraud" class="accent-fuchsia-700">
+          <span data-i18n="trip.dossier.markFraud">Pažymėti kaip sukčiavimą</span>
         </label>
         <div class="flex flex-wrap gap-2">
-          <button type="submit" value="mark" class="journey-secondary">Pažymėti</button>
-          <button type="submit" value="clear" class="journey-secondary" hidden>Nuimti žymą</button>
+          <button type="submit" value="save" class="journey-primary" data-i18n="trip.dossier.saveMisconduct">Išsaugoti nusižengimą</button>
+          <button type="submit" value="remove" formnovalidate class="journey-secondary" data-i18n="trip.dossier.removeMisconduct" hidden>Pašalinti nusižengimą</button>
+          <button type="submit" value="clear" formnovalidate class="journey-secondary" data-i18n="trip.dossier.clearFraud" hidden>Nuimti aktyvią sukčiavimo žymą</button>
         </div>
         <p data-conduct-status role="status" class="text-sm"></p>
       </form>
@@ -516,20 +534,10 @@
     </div>
     <fieldset class="space-y-2">
       <legend class="font-medium" data-i18n="trip.startTankReadings">Kuro likutis pradžioje</legend>
-      <label id="journeyStartTotalFuel" class="journey-field" hidden>
+      <label class="journey-field">
         <span data-i18n="trip.fuelBalanceLiters">Kuro likutis (l)</span>
-        <input name="totalFuel" type="number" inputmode="decimal" min="0" step="0.001" required disabled>
+        <input name="totalFuel" type="number" inputmode="decimal" min="0" step="0.001" required>
       </label>
-      <div id="journeyStartSplitFuel" class="grid gap-4 sm:grid-cols-2">
-        <label class="journey-field">
-          <span id="journeyStartLeftLabel"></span>
-          <input name="leftFuel" type="number" inputmode="decimal" min="0" step="0.001" required>
-        </label>
-        <label class="journey-field">
-          <span id="journeyStartRightLabel"></span>
-          <input name="rightFuel" type="number" inputmode="decimal" min="0" step="0.001" required>
-        </label>
-      </div>
     </fieldset>
     <p id="journeyHandover" role="status" class="text-sm text-slate-300"></p>
     <div id="journeyStartFuelOverride" class="space-y-2" hidden>
@@ -538,31 +546,15 @@
         <span data-i18n="trip.fleetFuel.request">Patikslinti pradinį kuro likutį</span>
       </label>
       <div id="journeyStartFuelOverrideInputs" class="grid gap-3 sm:grid-cols-2" hidden>
-        <label id="journeyOverrideTotalFuel" class="journey-field" hidden>
+        <label class="journey-field">
           <span data-i18n="trip.fuelBalanceLiters">Kuro likutis (l)</span>
           <input name="correctedTotal" type="number" inputmode="decimal" min="0" step="0.001" required disabled>
-        </label>
-        <label class="journey-field">
-          <span id="journeyOverrideLeftLabel"></span>
-          <input name="correctedLeft" type="number" min="0" step="0.001" required disabled>
-        </label>
-        <label class="journey-field">
-          <span id="journeyOverrideRightLabel"></span>
-          <input name="correctedRight" type="number" min="0" step="0.001" required disabled>
         </label>
       </div>
     </div>
     <div id="journeyStartFuelSummary" class="space-y-2 rounded-lg border border-slate-700 p-3" aria-live="polite" hidden>
       <p id="journeyStartFuelPreviousNote" class="text-sm text-slate-300" data-i18n="trip.previousFuelTotal" hidden>Rodomas bendras ankstesnio reiso kuro likutis.</p>
-      <dl class="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <div>
-          <dt class="text-sm text-slate-300" data-i18n="trip.largeTank">Didelis bakas</dt>
-          <dd id="journeyStartFuelLarge" class="font-semibold"></dd>
-        </div>
-        <div>
-          <dt class="text-sm text-slate-300" data-i18n="trip.smallTank">Mažas bakas</dt>
-          <dd id="journeyStartFuelSmall" class="font-semibold"></dd>
-        </div>
+      <dl>
         <div>
           <dt class="text-sm text-slate-300" data-i18n="trip.totalFuel">Iš viso</dt>
           <dd id="journeyStartFuelCombined" class="font-semibold"></dd>
@@ -608,6 +600,10 @@
     <details id="journeyRequestStartFuel" hidden>
       <summary class="cursor-pointer font-semibold" data-i18n="trip.fleetFuel.request">Patikslinti pradinį kuro likutį</summary>
       <form class="mt-2 flex flex-wrap items-end gap-3">
+        <label class="journey-field" hidden>
+          <span data-i18n="trip.fuelBalanceLiters">Kuro likutis (l)</span>
+          <input name="totalFuel" type="number" inputmode="decimal" min="0" max="9999999.999" step="0.001" required disabled>
+        </label>
         <label class="journey-field">
           <span id="journeyAdjustLeftLabel"></span>
           <input name="leftFuel" type="number" min="0" step="0.001" required>

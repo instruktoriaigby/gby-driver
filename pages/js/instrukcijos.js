@@ -1,4 +1,5 @@
 import { t } from '../../i18n.js';
+import { initTaskQuizzes } from './task-quizzes.js';
 
 export async function initInstrukcijos({ supabase, user, profile }) {
   const container = document.getElementById('topicsContainer');
@@ -10,10 +11,11 @@ export async function initInstrukcijos({ supabase, user, profile }) {
   const currentLang = localStorage.getItem('lang') || profile?.lang || 'lt';
   const role = profile?.role || 'driver';
   const transportMode =
-    profile?.transport_mode ||
-    profile?.app_transport_mode ||
     profile?.effective_transport_mode ||
+    profile?.app_transport_mode ||
+    profile?.transport_mode ||
     'car_transporter';
+  const taskQuizzes = initTaskQuizzes({ supabase, mount: container, tx: getTranslation });
 
   const isEditorRole = [
     'admin',
@@ -51,7 +53,7 @@ export async function initInstrukcijos({ supabase, user, profile }) {
       lang: row.lang || 'lt',
       transport_mode: row.transport_mode || 'car_transporter',
       video: row.video_url || '',
-      test: row.test_url || '',
+      test: row.test_url?.trim() || '',
       quizId: row.quiz_id || null,
       pdf: row.pdf_url || '',
       link: row.link_url || '',
@@ -267,7 +269,9 @@ export async function initInstrukcijos({ supabase, user, profile }) {
       `;
     }
 
-    if (rawVideoUrl || instr.test || instr.pdf || instr.link) {
+    const canAttachTest = isEditorRole && !instr.quizId && !instr.test;
+    const hasLinks = rawVideoUrl || instr.quizId || instr.test || instr.pdf || instr.link || canAttachTest;
+    if (hasLinks) {
       html += `<div class="instruction-links grid grid-cols-1 gap-2 mt-3">`;
     }
 
@@ -284,7 +288,13 @@ export async function initInstrukcijos({ supabase, user, profile }) {
       `;
     }
 
-    if (instr.test) {
+    if (instr.quizId) {
+      html += `
+        <button type="button" class="open-instruction-quiz bg-purple-600 hover:bg-purple-700 px-4 py-3 rounded-xl font-semibold">
+          ${escapeHtml(getTranslation('common.go_to_test', 'Pereiti į testą'))}
+        </button>
+      `;
+    } else if (instr.test) {
       html += `
         <a
           href="${escapeHtml(instr.test)}"
@@ -294,6 +304,12 @@ export async function initInstrukcijos({ supabase, user, profile }) {
         >
           ${getTranslation('common.go_to_test', 'Pereiti į testą')}
         </a>
+      `;
+    } else if (canAttachTest) {
+      html += `
+        <button type="button" class="attach-instruction-test bg-slate-700 hover:bg-slate-600 px-4 py-3 rounded-xl font-semibold">
+          ${escapeHtml(getTranslation('settings.attach_instruction_test', 'Prisegti testą'))}
+        </button>
       `;
     }
 
@@ -323,7 +339,7 @@ export async function initInstrukcijos({ supabase, user, profile }) {
       `;
     }
 
-    if (rawVideoUrl || instr.test || instr.pdf || instr.link) {
+    if (hasLinks) {
       html += `</div>`;
     }
 
@@ -417,6 +433,18 @@ export async function initInstrukcijos({ supabase, user, profile }) {
     const instr = instructions.find(item => String(item.id) === String(id));
 
     if (!instr) return;
+
+    if (e.target.closest('.open-instruction-quiz') && instr.quizId) {
+      await taskQuizzes.openInstruction(String(instr.id));
+      return;
+    }
+
+    if (isEditorRole && e.target.closest('.attach-instruction-test')) {
+      localStorage.setItem('editInstructionId', id);
+      sessionStorage.setItem('focusInstructionTest', id);
+      window.navigateTo('nustatymai');
+      return;
+    }
 
     if (e.target.closest('.delete-btn')) {
   e.stopPropagation();
