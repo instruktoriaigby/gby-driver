@@ -67,6 +67,19 @@ function lastVilniusSunday() {
   return day.toISOString().slice(0, 10);
 }
 
+function nextSunday(date) {
+  const day = new Date(date + 'T00:00:00Z');
+  day.setUTCDate(day.getUTCDate() + (7 - day.getUTCDay()) % 7);
+  return day.toISOString().slice(0, 10);
+}
+
+function reportSaturday(start, now = Date.now()) {
+  const day = new Date(vilniusCalendarDay(now) * 86400000);
+  day.setUTCDate(day.getUTCDate() - (day.getUTCDay() + 1) % 7);
+  if (day.getTime() < vilniusCalendarDay(start) * 86400000) day.setUTCDate(day.getUTCDate() + 7);
+  return day.toISOString().slice(0, 10) + 'T23:59';
+}
+
 async function allRows(query) {
   const pageSize = 200;
   const rows = [];
@@ -205,6 +218,7 @@ export async function initKelionesLapas({ supabase, user, profile } = {}) {
   const startManager = find('StartManager');
   const historyFilter = find('HistoryFilter');
   const historyApprovalFilter = find('HistoryApprovalFilter');
+  const historySort = find('HistorySort');
   const historyMisconductFilter = find('HistoryMisconductFilter');
   find('HistoryMisconductField').hidden = !canManageReports;
   let creatingReport = false;
@@ -346,7 +360,7 @@ export async function initKelionesLapas({ supabase, user, profile } = {}) {
   let mailRows = new Map();
   const reportSelection = new Map();
   const historyFilters = new Map();
-  const historyPageSize = 25;
+  const historyPageSize = 50;
 
   for (const form of [start, edit, finish]) {
     form.addEventListener('keydown', event => {
@@ -784,7 +798,7 @@ export async function initKelionesLapas({ supabase, user, profile } = {}) {
     updatePrintButtons();
     reportStatus.textContent = tr('loading');
     try {
-      const selectedRows = await exportHistoryRows('id,started_at');
+      const selectedRows = await exportHistoryRows('id,started_at,ended_at');
       const ids = selectedRows.map(journey => journey.id);
       if (!ids.length) {
         preview.close();
@@ -832,7 +846,7 @@ export async function initKelionesLapas({ supabase, user, profile } = {}) {
     updatePrintButtons();
     reportStatus.textContent = tr('loading');
     try {
-      const selectedRows = await exportHistoryRows('id,started_at', true);
+      const selectedRows = await exportHistoryRows('id,started_at,ended_at', true);
       const ids = selectedRows.map(journey => journey.id);
       if (!ids.length) {
         preview?.close();
@@ -1602,6 +1616,15 @@ export async function initKelionesLapas({ supabase, user, profile } = {}) {
     expense.hidden = !ownOpen;
     updateExpenseFields();
     finish.hidden = !mayClose;
+    const endTime = finishFields.endTime;
+    find('FinishDate').hidden = endTime.disabled = !mayClose || !canEditTrip(journey);
+    if (!endTime.disabled) {
+      endTime.min = localTime(journey.started_at);
+      if (endTime.dataset.journey !== journey.id || !endTime.value) {
+        endTime.value = reportSaturday(journey.started_at);
+        endTime.dataset.journey = journey.id;
+      }
+    }
     updateFinishFuel();
     renderStartFuelReview(journey);
     void loadVehicleTankCapacity(journey);
@@ -1765,6 +1788,7 @@ export async function initKelionesLapas({ supabase, user, profile } = {}) {
     ['brand', journey => TRUCK_BRANDS[journey.truck_brand] || journey.truck_brand],
     ['startedAt', journey => journey.started_at && localTime(journey.started_at).replace('T', ' ')],
     ['endedAt', journey => journey.ended_at && localTime(journey.ended_at).replace('T', ' ')],
+    ['closedAt', journey => journey.closed_at && localTime(journey.closed_at).replace('T', ' ')],
     ['summaryFields.workDays', journey => journeyWorkDays(journey.started_at, journey.ended_at || Date.now())],
     ['summaryFields.distance', journey => {
       const odometer = journey.end_odometer ?? journey.report_progress?.odometer;
@@ -1807,6 +1831,10 @@ export async function initKelionesLapas({ supabase, user, profile } = {}) {
       const label = tr(key);
       addHeading(label);
       const cell = makeElement('td', '', 'px-2 py-2');
+      if (key === 'closedAt') {
+        filters.append(cell);
+        continue;
+      }
       const input = document.createElement('input');
       input.type = 'search';
       input.className = 'w-36 rounded border border-slate-600 bg-slate-950 px-2 py-1';
@@ -1844,6 +1872,7 @@ export async function initKelionesLapas({ supabase, user, profile } = {}) {
     const query = searchText(search.value);
     return {
       status: historyFilter.value,
+      sort: historySort.value,
       approval: historyApprovalFilter.value,
       misconduct: canManageReports ? historyMisconductFilter.value : 'all',
       from: closedFrom.value || null,
@@ -1854,18 +1883,30 @@ export async function initKelionesLapas({ supabase, user, profile } = {}) {
     };
   }
 
+  let closureAvailable = true;
   async function requestHistoryRows(filters, columns, limit, cursor, options = {}) {
+    const sort = closureAvailable ? filters.sort : 'ended_at';
+    const sortColumn = sort === 'ended_at' ? 'ended_at' : 'closed_at';
     const request = supabase.rpc('journey_history_page', {
-      p_filters: filters,
+      p_filters: { ...filters, sort },
       p_format: historyFormat,
       p_limit: limit,
-      p_before_at: cursor?.started_at ?? null,
+      p_before_at: cursor?.[sortColumn] ?? null,
       p_before_id: cursor?.id ?? null,
       p_ids: options.ids ?? null,
       p_closed_only: options.closedOnly ?? false
-    }).select(columns).order('started_at', { ascending: false }).order('id', { ascending: false });
+    }).select(closureAvailable ? columns + ',closed_at' : columns).order(sortColumn, {
+      ascending: sort === 'closed_asc', nullsFirst: false
+    }).order('id', { ascending: false });
     if (options.signal) request.abortSignal(options.signal);
     const { data, error } = await request;
+    if (closureAvailable && ['42703', 'PGRST204'].includes(error?.code)
+      && /\bclosed_at\b/i.test(error.message || '') && !options.signal?.aborted) {
+      closureAvailable = false;
+      historySort.value = 'ended_at';
+      historySort.disabled = true;
+      return requestHistoryRows(filters, columns, limit, cursor, options);
+    }
     if (error) throw error;
     return data;
   }
@@ -1905,7 +1946,7 @@ export async function initKelionesLapas({ supabase, user, profile } = {}) {
       historyHasNext = rows.length > historyPageSize;
       historyCursors.length = page + 1;
       if (historyHasNext) historyCursors.push(historyRows[historyRows.length - 1]);
-      if (!invalidDates) reportStatus.textContent = '';
+      if (!invalidDates) reportStatus.textContent = closureAvailable ? '' : tr('closureMigration');
     } catch (error) {
       if (requestId !== historyRequest || !root.isConnected) return;
       reportStatus.textContent = tr(databaseErrorKey(error) || 'reports.loadError');
@@ -2426,11 +2467,13 @@ export async function initKelionesLapas({ supabase, user, profile } = {}) {
   function applyStartDateRules() {
     const previousDate = previous?.previous_end_date || '';
     const useHandoverDate = Boolean(previousDate && !creatingReport && startFields.startBasis.value === 'regular');
-    startFields.startDate.min = previousDate;
+    const sunday = previousDate ? nextSunday(previousDate) : lastVilniusSunday();
+    // A Sunday minimum anchors the seven-day step even without a previous journey.
+    startFields.startDate.min = creatingReport ? (previousDate ? sunday : '0001-01-07') : previousDate;
+    startFields.startDate.step = creatingReport ? '7' : '1';
     startFields.startDate.readOnly = useHandoverDate;
     if (useHandoverDate || !startDateEdited) {
-      startFields.startDate.value = previousDate
-        || (creatingReport ? localTime(Date.now()).slice(0, 10) : lastVilniusSunday());
+      startFields.startDate.value = creatingReport ? sunday : previousDate || lastVilniusSunday();
       startDateEdited = false;
     }
     previousEndHint.hidden = !previousDate;
@@ -2457,9 +2500,33 @@ export async function initKelionesLapas({ supabase, user, profile } = {}) {
     startFields.startBasis.disabled = enabled;
     startFields.crewPrimary.disabled = startFields.crewSecondary.disabled = !enabled;
     startFields.crewPrimary.required = enabled;
+    startFields.crewPrimarySearch.disabled = !enabled;
     applyStartDateRules();
   }
 
+  let primaryChoices = [];
+  const primarySearch = startFields.crewPrimarySearch;
+  primarySearch.placeholder = tr('rating.driverSearch');
+  primarySearch.addEventListener('keydown', event => {
+    if (event.key === 'Enter' || event.key === 'ArrowDown') {
+      event.preventDefault();
+      const list = startFields.crewPrimary;
+      if (list.options.length > 1) {
+        if (!list.value) list.selectedIndex = 1;
+        list.focus();
+      }
+    }
+  });
+  primarySearch.addEventListener('input', () => {
+    const terms = searchText(primarySearch.value).split(/\s+/);
+    const select = startFields.crewPrimary;
+    const selected = select.value;
+    const matches = primaryChoices.filter(({ name }) => terms.every(term => name.includes(term)));
+    select.replaceChildren(select.options[0], ...matches.map(item => item.option));
+    select.value = matches.some(item => item.option.value === selected) ? selected : '';
+    select.options[0].textContent = matches.length ? tr('reportCrew.choose') : t('loading_schemes.driver_not_found');
+    select.scrollTop = 0;
+  });
   setCreatingReport(false);
   find('ManageReports').hidden = !canManageReports;
   find('CreateReport').addEventListener('click', () => {
@@ -2476,6 +2543,10 @@ export async function initKelionesLapas({ supabase, user, profile } = {}) {
       }
       const choices = drivers.map(driver => [driver.driver_id, driver.driver_name]);
       options(startFields.crewPrimary, choices, 'reportCrew.choose');
+      primarySearch.value = '';
+      primaryChoices = choices.map(([, name], index) => ({
+        name: searchText(name), option: startFields.crewPrimary.options[index + 1]
+      }));
       options(startFields.crewSecondary, [['', tr('reportCrew.noSecondary')], ...choices]);
       const year = incidentYear();
       for (const select of [startFields.crewPrimary, startFields.crewSecondary]) {
@@ -2486,7 +2557,7 @@ export async function initKelionesLapas({ supabase, user, profile } = {}) {
       startFields.crewSecondary.value = '';
       startDateEdited = false;
       startRequestId = undefined;
-      startFields.startDate.value = localTime(Date.now()).slice(0, 10);
+      startFields.startDate.value = lastVilniusSunday();
       setCreatingReport(true);
       resetHandover();
       await loadTrip('');
@@ -2745,7 +2816,7 @@ export async function initKelionesLapas({ supabase, user, profile } = {}) {
   }, loadFailed));
 
   search.addEventListener('input', applyHistoryFilters);
-  for (const filter of [historyFilter, historyApprovalFilter, historyMisconductFilter, closedFrom, closedTo]) {
+  for (const filter of [historySort, historyFilter, historyApprovalFilter, historyMisconductFilter, closedFrom, closedTo]) {
     filter.addEventListener('change', applyHistoryFilters);
   }
   editButton.addEventListener('click', () => {
@@ -2777,6 +2848,10 @@ export async function initKelionesLapas({ supabase, user, profile } = {}) {
         expected[key] = selected[key];
         if (input.value !== initial) changes[key] = value;
       }
+    }
+    if (changes.started_at && !isSunday(changes.started_at.slice(0, 10))) {
+      setStatus('reportSunday', true);
+      return;
     }
     const updateProgress = Object.keys(progress).length > 0 || Boolean(!selected.ended_at && selected.report_progress
       && ['started_at', 'start_odometer', 'transport_mode', 'truck_brand'].some(key => key in changes));
@@ -2915,7 +2990,7 @@ export async function initKelionesLapas({ supabase, user, profile } = {}) {
       const startDate = startFields.startDate.value;
       const basis = startFields.startBasis.value;
       const previousDate = previous?.previous_end_date;
-      if (!creatingReport && basis === 'regular' && !previousDate && !isSunday(startDate)) {
+      if ((creatingReport || (basis === 'regular' && !previousDate)) && !isSunday(startDate)) {
         setStatus('startDates.sunday', true);
         return;
       }
@@ -3069,14 +3144,21 @@ export async function initKelionesLapas({ supabase, user, profile } = {}) {
     const interim = event.submitter === find('SaveProgress');
     const canEditMetrics = canEditTrip(selected);
     const canCloseReport = crewAvailable && canEditMetrics;
+    if (!interim && canCloseReport && !closureAvailable) {
+      setStatus('closureMigration', true);
+      return;
+    }
     if (!selected || (!canCloseReport && selected.driver_id !== user.id) || selected.ended_at
       || Date.parse(selected.started_at) > Date.now()
       || (interim ? find('SaveProgress').hidden : !window.confirm(tr('confirmFinish')))) return;
     return run(async () => {
       const total = finishFields.fuelEntry.value === 'total';
-      const operation = interim ? 'journey_save_report_progress' : 'journey_finish_measured';
+      const managedEnd = !interim && !finishFields.endTime.disabled;
+      const operation = interim ? 'journey_save_report_progress'
+        : managedEnd ? 'journey_finish_report_at' : 'journey_finish_measured';
       const result = await rpc(operation, {
         p_id: selected.id, p_odometer: finishFields.odometer.valueAsNumber,
+        ...(managedEnd ? { p_end_local: finishFields.endTime.value || reportSaturday(selected.started_at) } : {}),
         p_mode: selected.transport_mode || selected.journey_report_fleet || mode, p_brand: selected.truck_brand || finishFields.brand.value,
         p_left: total ? (interim ? finishFields.totalFuel.valueAsNumber : null) : finishFields.leftFuel.valueAsNumber,
         p_right: total ? null : finishFields.rightFuel.valueAsNumber,
@@ -3085,7 +3167,9 @@ export async function initKelionesLapas({ supabase, user, profile } = {}) {
         p_eco_score: canEditMetrics && finishFields.ecoScore.value ? finishFields.ecoScore.valueAsNumber : null
       });
       const fuelEntry = finishFields.fuelEntry.value;
+      const enteredEnd = finishFields.endTime.value;
       finish.reset();
+      if (interim) finishFields.endTime.value = enteredEnd;
       finishFields.fuelEntry.value = fuelEntry;
       if (!interim) resetExpenseForm();
       await refresh(result.id);

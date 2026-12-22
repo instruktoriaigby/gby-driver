@@ -1,10 +1,10 @@
-const CACHE_NAME = 'gby-driver-v172';
+const CACHE_NAME = 'gby-driver-v175';
 
 const STATIC_ASSETS = [
   '/',
   '/index.html',
   '/styles.css',
-  '/main.js',
+  '/main.js?v=175',
   '/i18n.js',
   '/manifest.json',
   '/pages/login.html',
@@ -20,9 +20,9 @@ const STATIC_ASSETS = [
   '/pages/js/task-quizzes.js',
   '/pages/js/task-quiz-print.js',
   '/pages/js/instruction-quiz-register.js',
-  '/pages/keliones-lapas.html',
+  '/pages/keliones-lapas.html?v=175',
   '/pages/keliones-payroll.html',
-  '/pages/js/keliones-lapas.js',
+  '/pages/js/keliones-lapas.js?v=175',
   '/pages/js/keliones-dossier.js',
   '/pages/js/keliones-office.js',
   '/pages/js/keliones-rating.js',

@@ -197,6 +197,14 @@
   <details id="journeyHistoryLabel" class="journey-card space-y-3" data-journey-tone="trip" aria-labelledby="journeyHistoryHeading" hidden>
     <summary id="journeyHistoryHeading" class="cursor-pointer text-xl font-semibold" data-i18n="trip.history">Reisai</summary>
     <div class="flex flex-wrap items-end gap-3">
+      <label class="journey-field">
+        <span data-i18n="trip.sortBy">Rikiuoti pagal</span>
+        <select id="journeyHistorySort">
+          <option value="ended_at" data-i18n="trip.sortEnd">Reiso pabaigą ↓</option>
+          <option value="closed_at" data-i18n="trip.sortClosed">Uždarymo laiką ↓</option>
+          <option value="closed_asc" data-i18n="trip.sortClosedAsc">Uždarymo laiką ↑</option>
+        </select>
+      </label>
       <label id="journeySearchLabel" class="journey-field">
         <span data-i18n="trip.admin.search">Ieškoti pagal vilkiko numerį arba vairuotoją</span>
         <input id="journeySearch" type="search">
@@ -497,11 +505,12 @@
       <select name="tripManager" disabled></select>
     </label>
     <div id="journeyStartCrew" class="grid gap-4 sm:grid-cols-2" hidden>
-      <label class="journey-field">
-        <span data-i18n="trip.reportCrew.primary">Pagrindinis vairuotojas</span>
-        <select name="crewPrimary" disabled></select>
-      </label>
-      <label class="journey-field">
+      <div class="journey-field">
+        <label for="crewPrimarySearch" data-i18n="trip.reportCrew.primary" id="crewPrimaryLabel">Pagrindinis vairuotojas</label>
+        <input type="search" id="crewPrimarySearch" name="crewPrimarySearch" placeholder="Vardas arba pavardė" aria-controls="crewPrimaryList" autocomplete="off" disabled>
+        <select id="crewPrimaryList" name="crewPrimary" size="6" aria-labelledby="crewPrimaryLabel" disabled></select>
+      </div>
+      <label class="journey-field self-start">
         <span data-i18n="trip.reportCrew.secondary">Antras vairuotojas</span>
         <select name="crewSecondary" disabled></select>
       </label>
@@ -863,6 +872,11 @@
 
   <form id="journeyFinish" class="journey-card space-y-4" data-journey-tone="finish" hidden>
     <h2 tabindex="-1" class="text-xl font-semibold" data-i18n="trip.finishTitle">Reiso pabaiga</h2>
+    <label id="journeyFinishDate" class="journey-field" hidden>
+      <span data-i18n="trip.admin.endDateTime">Reiso pabaigos data ir laikas</span>
+      <input name="endTime" type="datetime-local" step="1" disabled>
+      <small>Europe/Vilnius</small>
+    </label>
     <div class="grid gap-4 sm:grid-cols-2">
       <label class="journey-field">
         <span data-i18n="trip.endOdometer">Odometro pabaiga (km)</span>
