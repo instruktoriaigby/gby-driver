@@ -6,7 +6,7 @@ import { initPayrollSetup } from './keliones-payroll.js';
 import { automaticEcoDailyRate, calculateJourneyBonuses, journeyWorkDays, vilniusCalendarDay } from './keliones-metrics.js';
 import { initJourneyOffice } from './keliones-office.js?v=177';
 import { initDriverDossier } from './keliones-dossier.js';
-import { initJourneyRating } from './keliones-rating.js';
+import { initJourneyRating } from './keliones-rating.js?v=179';
 import { createDriverWarnings, driverWarningHtml, driverWarningMarkers, incidentYear } from './keliones-incident-warnings.js';
 
 export { journeyWorkDays };

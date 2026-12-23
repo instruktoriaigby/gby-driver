@@ -9,7 +9,7 @@ function orderTruck(value) {
 }
 
 function orderDate(value) {
-  const text = value.trim();
+  const text = value.trim().replace(/^(\d{4})\.(\d{2})\.(\d{2})(?=$|[ T])/, '$1-$2-$3');
   const iso = /^(\d{4}-\d{2}-\d{2})(?:[ T]\d{2}:\d{2}(?::\d{2})?)?$/.exec(text);
   let date;
   if (iso) {
