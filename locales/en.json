@@ -239,7 +239,7 @@
     "toyotaAudits": {
       "title": "Toyota audits",
       "fullRegister": "Import the full register. The new file updates the previous register.",
-      "saved": "Register updated. Unmatched audits will be assigned once exactly one trip matches.",
+      "saved": "Register updated. Assigned audits count towards ratings once a single matching trip exists for that driver.",
       "driver_block": "Driver block",
       "truck_block": "Truck block",
       "warning": "Warning",
@@ -247,6 +247,10 @@
       "loadFailed": "Could not load Toyota audits."
     },
     "incidentImport": {
+      "reviewToyota": "Review Toyota audits",
+      "toyotaHint": "Choose a driver even without a trip, reject or defer. Import to save decisions.",
+      "showToyotaWaiting": "Include deferred audits",
+      "toyotaMigration": "Install the Toyota audit review SQL migration.",
       "expedition": "Forwarding entries skipped (-=-=-=-)",
       "fullRegister": "Complete list for the selected period. Mark missing I claims inactive and keep their history.",
       "showWaiting": "Include previously deferred defects",

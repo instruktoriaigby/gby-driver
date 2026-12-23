@@ -239,7 +239,7 @@
     "toyotaAudits": {
       "title": "„Toyota“ auditai",
       "fullRegister": "Importuojamas visas registras. Naujas failas atnaujina ankstesnį registrą.",
-      "saved": "Registras atnaujintas. Nesusieti auditai bus priskirti radus vieną tinkamą reisą.",
+      "saved": "Registras atnaujintas. Priskirtas auditas į reitingą pateks radus vieną tinkamą šio vairuotojo reisą.",
       "driver_block": "Vairuotojo blokas",
       "truck_block": "Vilkiko blokas",
       "warning": "Įspėjimas",
@@ -247,6 +247,10 @@
       "loadFailed": "Nepavyko įkelti „Toyota“ auditų."
     },
     "incidentImport": {
+      "reviewToyota": "„Toyota“ auditų peržiūra",
+      "toyotaHint": "Pasirinkite vairuotoją net ir be reiso, atmeskite arba atidėkite. Sprendimai išsaugomi importavus.",
+      "showToyotaWaiting": "Rodyti ir anksčiau atidėtus auditus",
+      "toyotaMigration": "Įdiekite „Toyota“ auditų peržiūros SQL migraciją.",
       "expedition": "Praleista ekspedicijos įrašų (-=-=-=-)",
       "fullRegister": "Visas pasirinkto laikotarpio sąrašas. Dingusius „I“ pažymėti neaktyviais, išsaugant istoriją.",
       "showWaiting": "Rodyti ir anksčiau atidėtus defektus",

@@ -1,5 +1,5 @@
 import { downloadTableCsv } from './keliones-accounting.js';
-import { readIncidentFile } from './keliones-incident-files.js?v=178';
+import { readIncidentFile } from './keliones-incident-files.js?v=181';
 import { vilniusCalendarDay } from './keliones-metrics.js';
 import { incidentYear } from './keliones-incident-warnings.js';
 
@@ -31,10 +31,13 @@ export function initJourneyOffice({ find, tr, supabase, rpc, allRows, canEditTri
     reviewApply.disabled = importApply.disabled = busy || missing || !(preview?.automatic || assign.length || rejected);
   }
 
-  async function renderReview(pending, cargo) {
-    review.querySelector('h3').textContent = label(cargo ? 'reviewCargo' : 'review');
-    review.querySelector('p').textContent = label(cargo ? 'cargoHint' : 'reviewHint');
-    const drivers = await allRows(() => supabase.rpc('journey_dossier_drivers').order('driver_name').order('driver_id'));
+  async function renderReview(pending, cargo, audit) {
+    review.querySelector('h3').textContent = label(audit ? 'reviewToyota' : cargo ? 'reviewCargo' : 'review');
+    review.querySelector('p').textContent = label(audit ? 'toyotaHint' : cargo ? 'cargoHint' : 'reviewHint');
+    const drivers = await allRows(() => {
+      const request = supabase.rpc('journey_dossier_drivers').order('driver_name').order('driver_id');
+      return audit ? request.eq('mode', 'car_transporter') : request;
+    });
     const normalize = value => value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
     const display = d => d.driver_name + ' · ' + tr('fleetNames.' + d.mode);
     const totals = new Map();
@@ -52,10 +55,12 @@ export function initJourneyOffice({ find, tr, supabase, rpc, allRows, canEditTri
         td.textContent = text;
         return td;
       };
-      cell(cargo ? [row.external_id, row.claim_status].filter(Boolean).join(' · ') : row.external_id);
+      cell(audit ? tr('toyotaAudits.' + row.kind) + ' · ' + label('row') + ' ' + row.row_no
+        : cargo ? [row.external_id, row.claim_status].filter(Boolean).join(' · ') : row.external_id);
       cell(row.event_date + ' · ' + (row.plate || '—'));
       cell(row.driver || '—');
       const reason = cell(label(row.preview_result));
+      if (audit && row.place) reason.append(document.createElement('br'), row.place);
       if (row.comment) {
         const details = document.createElement('details');
         const summary = document.createElement('summary');
@@ -64,7 +69,8 @@ export function initJourneyOffice({ find, tr, supabase, rpc, allRows, canEditTri
         reason.append(details);
       }
       const action = document.createElement('select');
-      action.setAttribute('aria-label', label('action') + ' ' + row.external_id);
+      const reference = audit ? label('row') + ' ' + row.row_no : row.external_id;
+      action.setAttribute('aria-label', label('action') + ' ' + reference);
       action.add(new Option(label('later'), ''));
       action.add(new Option(label('apply'), 'assign'));
       action.add(new Option(label('reject'), 'reject'));
@@ -74,7 +80,7 @@ export function initJourneyOffice({ find, tr, supabase, rpc, allRows, canEditTri
       driver.setAttribute('role', 'combobox');
       driver.setAttribute('aria-autocomplete', 'list');
       driver.setAttribute('aria-expanded', 'false');
-      driver.setAttribute('aria-label', label('assignTo') + ' ' + row.external_id);
+      driver.setAttribute('aria-label', label('assignTo') + ' ' + reference);
       driver.placeholder = tr('rating.driverSearch');
       for (const control of [action, driver]) {
         const holder = cell('');
@@ -108,7 +114,11 @@ export function initJourneyOffice({ find, tr, supabase, rpc, allRows, canEditTri
       const show = () => {
         close();
         const terms = row.review_driver ? [] : normalize(driver.value).split(/\s+/);
-        for (const choice of choices) {
+        const hints = audit && row.driver && !driver.value ? normalize(row.driver)
+          .split(/[,;/]/).flatMap(name => name.replace(/_\d+$/, '').split(/[.\s]+/)).filter(word => word.length > 2) : [];
+        const suggested = choice => hints.some(word => choice.key.includes(word));
+        const ordered = hints.length ? [...choices.filter(suggested), ...choices.filter(c => !suggested(c))] : choices;
+        for (const choice of ordered) {
           if (!terms.every(term => choice.key.includes(term))) continue;
           const option = document.createElement('div');
           option.id = list.id + '-' + list.childElementCount;
@@ -150,7 +160,7 @@ export function initJourneyOffice({ find, tr, supabase, rpc, allRows, canEditTri
         if (event.key === 'Escape') return close();
         if (event.key === 'Enter' && !list.hidden) {
           event.preventDefault();
-          list.children[Math.max(0, active)]?.click();
+          if (active >= 0 || list.childElementCount === 1) list.children[Math.max(0, active)]?.click();
           return;
         }
         if (!['ArrowDown', 'ArrowUp'].includes(event.key)) return;
@@ -232,9 +242,12 @@ export function initJourneyOffice({ find, tr, supabase, rpc, allRows, canEditTri
   }
   importForm.addEventListener('change', event => {
     clearPreview();
-    importForm.querySelector('[data-defect-options]').hidden = importFields.kind.value !== 'cargo_damage';
-    if (![importFields.showWaiting, importFields.fullRegister].includes(event.target)) importFields.fullRegister.checked = false;
     const toyota = importFields.kind.value === 'toyota_audit';
+    importForm.querySelector('[data-defect-options]').hidden = !toyota && importFields.kind.value !== 'cargo_damage';
+    importForm.querySelector('[data-full-defects]').hidden = toyota;
+    importForm.querySelector('[data-waiting-label]').textContent = label(toyota ? 'showToyotaWaiting' : 'showWaiting');
+    if (event.target === importFields.kind) importFields.showWaiting.checked = false;
+    if (![importFields.showWaiting, importFields.fullRegister].includes(event.target)) importFields.fullRegister.checked = false;
     for (const field of [importFields.from, importFields.to]) {
       field.closest('label').hidden = field.disabled = toyota;
     }
@@ -261,7 +274,7 @@ export function initJourneyOffice({ find, tr, supabase, rpc, allRows, canEditTri
       p_full: importFields.fullRegister.checked
     });
     return kind === 'toyota_audit'
-      ? rpc('journey_import_toyota_audits', { p_rows: rows, p_apply: apply })
+      ? rpc('journey_sync_toyota_audits', { p_rows: rows, p_apply: apply })
       : rpc('journey_import_incidents', { p_kind: kind, p_rows: rows, p_apply: apply });
   }
   importForm.addEventListener('submit', async event => {
@@ -298,14 +311,14 @@ export function initJourneyOffice({ find, tr, supabase, rpc, allRows, canEditTri
         ['ready','refresh_details','baseline','auto_driver','mark_i'].includes(row.result)
         || (cargo && ['no_trip','multiple_trips','driver_mismatch'].includes(row.result)));
       const pending = [];
-      if (kind === 'traffic_accident' || cargo) {
+      if (kind === 'traffic_accident' || cargo || audit) {
         const byNumber = new Map(rows.map(row => [row.row_no, row]));
         for (const decision of decisions) {
           const row = byNumber.get(decision.source_row);
           if (!row) continue;
           row.preview_result = decision.result;
           row.review_version = decision.review_version;
-          if (cargo ? !['no_trip','multiple_trips','driver_mismatch','review_change'].includes(decision.result)
+          if (cargo || audit ? !['no_trip','audit_no_trip','multiple_trips','driver_mismatch','review_change'].includes(decision.result)
             && !(decision.result === 'waiting' && importFields.showWaiting.checked)
             : !reviewReasons.has(decision.result)) continue;
           if (!('review_version' in decision)) {
@@ -314,7 +327,7 @@ export function initJourneyOffice({ find, tr, supabase, rpc, allRows, canEditTri
           }
           pending.push(row);
         }
-        if (pending.length) await renderReview(pending, cargo);
+        if (pending.length) await renderReview(pending, cargo, audit);
       }
       if (automatic || pending.length) {
         preview = { kind, rows, invalid, automatic, pending };
@@ -324,7 +337,8 @@ export function initJourneyOffice({ find, tr, supabase, rpc, allRows, canEditTri
         await loadIncidentAlerts(rows, new Set(decisions.filter(row => row.result === 'duplicate').map(row => row.source_row)));
       }
     } catch (error) {
-      const reason = error.code === 'PGRST202' && importFields.kind.value === 'cargo_damage' ? 'defectMigration'
+      const reason = error.code === 'PGRST202' && importFields.kind.value === 'toyota_audit' ? 'toyotaMigration'
+        : error.code === 'PGRST202' && importFields.kind.value === 'cargo_damage' ? 'defectMigration'
         : ['layout', 'size', 'reader'].includes(error.message) ? error.message : 'error';
       importStatus.textContent = tr('incidentImport.' + reason);
     } finally {
@@ -343,7 +357,7 @@ export function initJourneyOffice({ find, tr, supabase, rpc, allRows, canEditTri
       showImportResults([...decisions, ...invalid]);
       if (kind === 'toyota_audit') {
         importStatus.textContent += ' · ' + tr('toyotaAudits.saved');
-        await refresh(selectedId());
+        try { await refresh(selectedId()); } catch { importStatus.textContent += ' · ' + tr('incidentHistory.refreshError'); }
         return;
       }
       const changed = new Set(decisions.filter(row => ['imported', 'details_updated', 'assigned', 'rejected', 'missing_i','baseline'].includes(row.result))
@@ -360,7 +374,7 @@ export function initJourneyOffice({ find, tr, supabase, rpc, allRows, canEditTri
         }
       }
     } catch (error) {
-      importStatus.textContent = label(error.message === 'journey_defect_preview_changed' ? 'previewChanged' : 'error');
+      importStatus.textContent = label(['journey_defect_preview_changed', 'journey_toyota_preview_changed'].includes(error.message) ? 'previewChanged' : 'error');
     } finally {
       setImportBusy(false);
     }

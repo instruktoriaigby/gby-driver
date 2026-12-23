@@ -108,6 +108,7 @@ function toyotaWorkbookRows(workbook, XLSX) {
   const [day, vehicle, type, fleet] = required.map(label => labels[header].indexOf(label));
   const notes = labels[header].indexOf('komentaras');
   const location = labels[header].indexOf('vieta');
+  const driver = labels[header].findIndex(name => ['vairuotojas istoriniai irasai', 'vairuotojas'].includes(name));
   const severity = {
     'vairuotojo blokas': 'driver_block',
     'vilkiko blokas': 'truck_block',
@@ -136,7 +137,8 @@ function toyotaWorkbookRows(workbook, XLSX) {
       invalid.push({ ...source, result: 'duplicate' });
     } else {
       seen.add(key);
-      rows.push({ row_no: rowNo, event_date: eventDate, plate, kind: eventKind, comment, place });
+      rows.push({ row_no: rowNo, event_date: eventDate, plate, kind: eventKind, comment, place,
+        driver: cellText(row[driver]).slice(0, 250) || null });
     }
   }
   if (rows.length > 5000) throw new Error('size');

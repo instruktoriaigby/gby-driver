@@ -380,6 +380,14 @@ export function initDriverDossier({ find, tr, t, rpc, number, km, locale, incide
         ])
       },
       {
+        title: tr('toyotaAudits.title'),
+        entries: (data.toyota_entries ?? []).map(event => [
+          dates(event) + ' · ' + tr('toyotaAudits.' + event.kind),
+          [[tr('truck'), event.plate], [tr('incidentHistory.comment'), [event.place, event.comment].filter(Boolean).join(' · ')]]
+            .filter(([, value]) => value)
+        ])
+      },
+      {
         title: tr('summaryFields.trafficAccidents'),
         entries: incidents.filter(event => event.kind === 'traffic_accident')
           .map(event => incidentLine(event, 'dossier.circumstances'))
