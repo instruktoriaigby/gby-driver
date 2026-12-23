@@ -12,6 +12,159 @@ export function initJourneyOffice({ find, tr, supabase, rpc, allRows, canEditTri
   const importAlerts = importPanel.querySelector('[data-import-alerts]');
   const importApply = importPanel.querySelector('[data-import-apply]');
   const importResults = importPanel.querySelector('[data-import-results]');
+  const review = importPanel.querySelector('[data-accident-review]');
+  const reviewBody = review.querySelector('tbody');
+  const reviewApply = review.querySelector('[data-review-apply]');
+  const label = key => tr('incidentImport.' + key);
+  const reviewReasons = new Set(['no_trip', 'multiple_trips', 'conflict']);
+  let busy = false;
+
+  function updateApply() {
+    const pending = preview?.pending || [];
+    const assign = pending.filter(row => row.review_action === 'assign');
+    const rejected = pending.filter(row => row.review_action === 'reject').length;
+    const missing = assign.some(row => !row.review_driver);
+    review.querySelector('[data-review-count]').textContent =
+      label('apply') + ' · ' + assign.length + '   /   ' + label('reject') + ' · ' + rejected
+      + '   /   ' + label('later') + ' · ' + (pending.length - assign.length - rejected)
+      + (missing ? ' — ' + label('chooseDriver') : '');
+    reviewApply.disabled = importApply.disabled = busy || missing || !(preview?.automatic || assign.length || rejected);
+  }
+
+  async function renderReview(pending) {
+    const drivers = await allRows(() => supabase.rpc('journey_dossier_drivers').order('driver_name').order('driver_id'));
+    const normalize = value => value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
+    const display = d => d.driver_name + ' · ' + tr('fleetNames.' + d.mode);
+    const totals = new Map();
+    for (const d of drivers) totals.set(display(d), (totals.get(display(d)) || 0) + 1);
+    const choices = drivers.map(d => {
+      const name = display(d);
+      const text = totals.get(name) > 1 ? name + ' · ' + d.driver_id : name;
+      return { text, key: normalize(text), id: d.driver_id };
+    });
+    for (const row of pending) {
+      const line = reviewBody.insertRow();
+      const cell = text => {
+        const td = line.insertCell();
+        td.className = 'p-2 align-top';
+        td.textContent = text;
+        return td;
+      };
+      cell(row.external_id);
+      cell(row.event_date + ' · ' + (row.plate || '—'));
+      cell(row.driver || '—');
+      const reason = cell(label(row.preview_result));
+      if (row.comment) {
+        const details = document.createElement('details');
+        const summary = document.createElement('summary');
+        summary.textContent = label('details');
+        details.append(summary, row.comment);
+        reason.append(details);
+      }
+      const action = document.createElement('select');
+      action.setAttribute('aria-label', label('action') + ' ' + row.external_id);
+      action.add(new Option(label('later'), ''));
+      action.add(new Option(label('apply'), 'assign'));
+      action.add(new Option(label('reject'), 'reject'));
+      const driver = document.createElement('input');
+      driver.type = 'search';
+      driver.autocomplete = 'off';
+      driver.setAttribute('role', 'combobox');
+      driver.setAttribute('aria-autocomplete', 'list');
+      driver.setAttribute('aria-expanded', 'false');
+      driver.setAttribute('aria-label', label('assignTo') + ' ' + row.external_id);
+      driver.placeholder = tr('rating.driverSearch');
+      for (const control of [action, driver]) {
+        const holder = cell('');
+        holder.classList.add('journey-field');
+        holder.style.display = 'table-cell';
+        holder.style.minWidth = control === driver ? '19rem' : '10rem';
+        holder.append(control);
+      }
+      const list = document.createElement('div');
+      list.id = 'review-options-' + row.row_no;
+      list.setAttribute('role', 'listbox');
+      list.setAttribute('aria-label', label('assignTo'));
+      list.className = 'max-h-48 overflow-y-auto rounded-lg border border-slate-600 bg-slate-900';
+      list.hidden = true;
+      driver.setAttribute('aria-controls', list.id);
+      driver.after(list);
+      let active = -1;
+      const close = () => {
+        list.hidden = true;
+        list.replaceChildren();
+        active = -1;
+        driver.setAttribute('aria-expanded', 'false');
+        driver.removeAttribute('aria-activedescendant');
+      };
+      const change = choice => {
+        row.review_action = action.value;
+        row.review_driver = choice?.id || null;
+        driver.setAttribute('aria-invalid', String(action.value === 'assign' && !row.review_driver));
+        updateApply();
+      };
+      const show = () => {
+        close();
+        const terms = row.review_driver ? [] : normalize(driver.value).split(/\s+/);
+        for (const choice of choices) {
+          if (!terms.every(term => choice.key.includes(term))) continue;
+          const option = document.createElement('div');
+          option.id = list.id + '-' + list.childElementCount;
+          option.setAttribute('role', 'option');
+          option.className = 'cursor-pointer px-3 py-2 hover:bg-slate-700';
+          option.textContent = choice.text;
+          option.addEventListener('mousedown', event => event.preventDefault());
+          option.addEventListener('click', () => {
+            action.value = 'assign';
+            driver.value = choice.text;
+            driver.title = choice.text;
+            change(choice);
+            close();
+          });
+          list.append(option);
+        }
+        if (!list.childElementCount) list.textContent = label('noDrivers');
+        list.hidden = false;
+        driver.setAttribute('aria-expanded', 'true');
+      };
+      action.addEventListener('change', () => {
+        driver.value = driver.title = '';
+        change();
+        if (action.value === 'assign') driver.focus();
+      });
+      driver.addEventListener('focus', show);
+      driver.addEventListener('click', () => {
+        if (list.hidden) show();
+        if (row.review_driver) driver.select();
+      });
+      driver.addEventListener('blur', close);
+      driver.addEventListener('input', () => {
+        driver.title = '';
+        if (driver.value) action.value = 'assign';
+        change();
+        show();
+      });
+      driver.addEventListener('keydown', event => {
+        if (event.key === 'Escape') return close();
+        if (event.key === 'Enter' && !list.hidden) {
+          event.preventDefault();
+          list.children[Math.max(0, active)]?.click();
+          return;
+        }
+        if (!['ArrowDown', 'ArrowUp'].includes(event.key)) return;
+        event.preventDefault();
+        if (list.hidden) show();
+        if (!list.childElementCount) return;
+        list.children[active]?.classList.remove('bg-slate-700');
+        active = Math.max(0, Math.min(list.childElementCount - 1, active + (event.key === 'ArrowDown' ? 1 : -1)));
+        const option = list.children[active];
+        option.classList.add('bg-slate-700');
+        driver.setAttribute('aria-activedescendant', option.id);
+        option.scrollIntoView({ block: 'nearest' });
+      });
+    }
+    review.hidden = false;
+  }
   const importPreview = importForm.querySelector('button[type="submit"]');
   const claimPanel = find('ClaimPanel');
   const reportForm = claimPanel.querySelector('form');
@@ -39,13 +192,15 @@ export function initJourneyOffice({ find, tr, supabase, rpc, allRows, canEditTri
     results = rows;
     const counts = new Map();
     for (const { result } of rows) counts.set(result, (counts.get(result) || 0) + 1);
-    importStatus.textContent = ['ready', 'refresh_details', 'imported', 'details_updated', 'duplicate', 'no_plate', 'no_trip', 'audit_no_trip', 'multiple_trips', 'conflict', 'invalid', 'audit_invalid', 'audit_excluded', 'outside_period']
+    importStatus.textContent = ['ready', 'refresh_details', 'imported', 'assigned', 'rejected', 'details_updated', 'duplicate', 'no_plate', 'no_trip', 'audit_no_trip', 'multiple_trips', 'conflict', 'invalid', 'audit_invalid', 'audit_excluded', 'outside_period']
       .filter(key => counts.has(key)).map(key => tr('incidentImport.' + key) + ' – ' + counts.get(key)).join(' · ');
     importResults.hidden = !rows.length;
   }
 
   function clearPreview() {
     preview = undefined;
+    review.hidden = true;
+    reviewBody.replaceChildren();
     importApply.disabled = true;
     showImportResults([]);
     importAlerts.hidden = true;
@@ -86,11 +241,13 @@ export function initJourneyOffice({ find, tr, supabase, rpc, allRows, canEditTri
     ...results.map(row => [row.source_row, row.source_id, tr('incidentImport.' + row.result)])
   ], 'ivykiu-importas.csv'));
 
-  function setImportBusy(busy) {
+  function setImportBusy(value) {
+    busy = value;
+    review.inert = busy;
     for (const control of [importFields.kind, importFields.file, importFields.from, importFields.to, importPreview]) {
       control.disabled = busy || control.closest('label')?.hidden === true;
     }
-    importApply.disabled = busy || !preview;
+    updateApply();
   }
 
   function importIncidents(kind, rows, apply) {
@@ -122,8 +279,25 @@ export function initJourneyOffice({ find, tr, supabase, rpc, allRows, canEditTri
       const decisions = rows.length ? await importIncidents(kind, rows, false) : [];
       showImportResults([...decisions, ...invalid]);
       if (!results.length) importStatus.textContent = tr('incidentImport.empty');
-      if ((audit && rows.length) || decisions.some(row => row.result === 'ready' || row.result === 'refresh_details')) {
-        preview = { kind, rows, invalid };
+      const automatic = (audit && rows.length) || decisions.some(row => row.result === 'ready' || row.result === 'refresh_details');
+      const pending = [];
+      if (kind === 'traffic_accident') {
+        const byNumber = new Map(rows.map(row => [row.row_no, row]));
+        for (const decision of decisions) {
+          const row = byNumber.get(decision.source_row);
+          row.preview_result = decision.result;
+          if (!reviewReasons.has(decision.result)) continue;
+          if (!('review_version' in decision)) {
+            importStatus.textContent += ' · ' + label('reviewMigration');
+            return;
+          }
+          row.review_version = decision.review_version;
+          pending.push(row);
+        }
+        if (pending.length) await renderReview(pending);
+      }
+      if (automatic || pending.length) {
+        preview = { kind, rows, invalid, automatic, pending };
         if (audit) importStatus.textContent += ' · ' + tr('toyotaAudits.fullRegister');
       }
       else {
@@ -136,21 +310,22 @@ export function initJourneyOffice({ find, tr, supabase, rpc, allRows, canEditTri
       setImportBusy(false);
     }
   });
+  reviewApply.addEventListener('click', () => importApply.click());
   importApply.addEventListener('click', async () => {
-    if (!preview) return;
+    if (!preview || busy || importApply.disabled) return;
     const { kind, rows, invalid } = preview;
     setImportBusy(true);
     importStatus.textContent = tr('loading');
     try {
       const decisions = await importIncidents(kind, rows, true);
-      preview = undefined;
+      clearPreview();
       showImportResults([...decisions, ...invalid]);
       if (kind === 'toyota_audit') {
         importStatus.textContent += ' · ' + tr('toyotaAudits.saved');
         await refresh(selectedId());
         return;
       }
-      const changed = new Set(decisions.filter(row => row.result === 'imported' || row.result === 'details_updated')
+      const changed = new Set(decisions.filter(row => ['imported', 'details_updated', 'assigned', 'rejected'].includes(row.result))
         .map(row => row.source_row));
       if (changed.size) {
         driverWarnings.refresh();

@@ -118,6 +118,25 @@
       <button class="journey-primary" type="button" data-import-apply data-i18n="trip.incidentImport.apply" disabled>Importuoti</button>
     </form>
     <p role="status" data-import-status></p>
+    <section data-accident-review class="space-y-2" hidden>
+      <h3 class="font-semibold" data-i18n="trip.incidentImport.review">Patikrinkite eismo įvykius</h3>
+      <p class="text-sm text-slate-300" data-i18n="trip.incidentImport.reviewHint">Pasirinkite veiksmą. Sprendimai išsaugomi paspaudus „Importuoti“.</p>
+      <div class="overflow-auto max-h-96">
+        <table class="w-full text-left text-sm">
+          <thead class="sticky top-0 bg-slate-900"><tr>
+            <th class="p-2" data-i18n="trip.incidentImport.id">Įvykio ID</th>
+            <th class="p-2" data-i18n="trip.incidentImport.sourceInfo">Data ir vilkikas</th>
+            <th class="p-2" data-i18n="trip.incidentImport.sourceDriver">Vairuotojas faile</th>
+            <th class="p-2" data-i18n="trip.incidentImport.status">Rezultatas</th>
+            <th class="p-2" data-i18n="trip.incidentImport.action">Veiksmas</th>
+            <th class="p-2" data-i18n="trip.incidentImport.assignTo">Priskirti vairuotojui</th>
+          </tr></thead>
+          <tbody class="divide-y divide-slate-700"></tbody>
+        </table>
+      </div>
+      <p data-review-count role="status"></p>
+      <button type="button" class="journey-primary" data-review-apply data-i18n="trip.incidentImport.apply">Importuoti</button>
+    </section>
     <div data-import-alerts role="status" class="space-y-1" hidden></div>
     <button class="journey-secondary" type="button" data-import-results hidden data-i18n="trip.incidentImport.results">Atsisiųsti importo patikrą (CSV)</button>
   </details>
