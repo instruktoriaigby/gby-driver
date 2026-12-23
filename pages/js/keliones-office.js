@@ -1,5 +1,5 @@
 import { downloadTableCsv } from './keliones-accounting.js';
-import { readIncidentFile } from './keliones-incident-files.js';
+import { readIncidentFile } from './keliones-incident-files.js?v=178';
 import { vilniusCalendarDay } from './keliones-metrics.js';
 import { incidentYear } from './keliones-incident-warnings.js';
 
@@ -31,7 +31,9 @@ export function initJourneyOffice({ find, tr, supabase, rpc, allRows, canEditTri
     reviewApply.disabled = importApply.disabled = busy || missing || !(preview?.automatic || assign.length || rejected);
   }
 
-  async function renderReview(pending) {
+  async function renderReview(pending, cargo) {
+    review.querySelector('h3').textContent = label(cargo ? 'reviewCargo' : 'review');
+    review.querySelector('p').textContent = label(cargo ? 'cargoHint' : 'reviewHint');
     const drivers = await allRows(() => supabase.rpc('journey_dossier_drivers').order('driver_name').order('driver_id'));
     const normalize = value => value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
     const display = d => d.driver_name + ' · ' + tr('fleetNames.' + d.mode);
@@ -50,7 +52,7 @@ export function initJourneyOffice({ find, tr, supabase, rpc, allRows, canEditTri
         td.textContent = text;
         return td;
       };
-      cell(row.external_id);
+      cell(cargo ? [row.external_id, row.claim_status].filter(Boolean).join(' · ') : row.external_id);
       cell(row.event_date + ' · ' + (row.plate || '—'));
       cell(row.driver || '—');
       const reason = cell(label(row.preview_result));
@@ -192,7 +194,7 @@ export function initJourneyOffice({ find, tr, supabase, rpc, allRows, canEditTri
     results = rows;
     const counts = new Map();
     for (const { result } of rows) counts.set(result, (counts.get(result) || 0) + 1);
-    importStatus.textContent = ['ready', 'refresh_details', 'imported', 'assigned', 'rejected', 'details_updated', 'duplicate', 'no_plate', 'no_trip', 'audit_no_trip', 'multiple_trips', 'conflict', 'invalid', 'audit_invalid', 'audit_excluded', 'outside_period']
+    importStatus.textContent = ['ready', 'auto_driver', 'refresh_details', 'baseline', 'waiting', 'mark_i', 'missing_i', 'driver_mismatch', 'review_change', 'imported', 'assigned', 'rejected', 'details_updated', 'duplicate', 'no_plate', 'no_trip', 'audit_no_trip', 'multiple_trips', 'conflict', 'invalid', 'audit_invalid', 'audit_excluded', 'expedition', 'outside_period']
       .filter(key => counts.has(key)).map(key => tr('incidentImport.' + key) + ' – ' + counts.get(key)).join(' · ');
     importResults.hidden = !rows.length;
   }
@@ -228,8 +230,10 @@ export function initJourneyOffice({ find, tr, supabase, rpc, allRows, canEditTri
       importAlerts.textContent = tr('incidentHistory.alertError');
     }
   }
-  importForm.addEventListener('change', () => {
+  importForm.addEventListener('change', event => {
     clearPreview();
+    importForm.querySelector('[data-defect-options]').hidden = importFields.kind.value !== 'cargo_damage';
+    if (![importFields.showWaiting, importFields.fullRegister].includes(event.target)) importFields.fullRegister.checked = false;
     const toyota = importFields.kind.value === 'toyota_audit';
     for (const field of [importFields.from, importFields.to]) {
       field.closest('label').hidden = field.disabled = toyota;
@@ -244,13 +248,18 @@ export function initJourneyOffice({ find, tr, supabase, rpc, allRows, canEditTri
   function setImportBusy(value) {
     busy = value;
     review.inert = busy;
-    for (const control of [importFields.kind, importFields.file, importFields.from, importFields.to, importPreview]) {
+    for (const control of [importFields.kind, importFields.file, importFields.from, importFields.to,
+      importFields.fullRegister, importFields.showWaiting, importPreview]) {
       control.disabled = busy || control.closest('label')?.hidden === true;
     }
     updateApply();
   }
 
   function importIncidents(kind, rows, apply) {
+    if (kind === 'cargo_damage') return rpc('journey_sync_defects', {
+      p_rows: rows, p_apply: apply, p_from: importFields.from.value || null, p_to: importFields.to.value || null,
+      p_full: importFields.fullRegister.checked
+    });
     return kind === 'toyota_audit'
       ? rpc('journey_import_toyota_audits', { p_rows: rows, p_apply: apply })
       : rpc('journey_import_incidents', { p_kind: kind, p_rows: rows, p_apply: apply });
@@ -264,6 +273,7 @@ export function initJourneyOffice({ find, tr, supabase, rpc, allRows, canEditTri
       const { kind: type, file, from, to } = importFields;
       const kind = type.value;
       const audit = kind === 'toyota_audit';
+      const cargo = kind === 'cargo_damage';
       if (!audit && from.value && to.value && from.value > to.value) {
         importStatus.textContent = tr('claims.invalidDates');
         return;
@@ -276,25 +286,35 @@ export function initJourneyOffice({ find, tr, supabase, rpc, allRows, canEditTri
           invalid.push({ source_row: row.row_no, source_id: row.external_id, result: 'outside_period' });
         } else rows.push(row);
       }
+      if (cargo && importFields.fullRegister.checked && (!from.value || !to.value || !rows.length
+        || parsed.invalid.length || rows.some(row => !row.claim_status))) {
+        importStatus.textContent = label('invalidFull');
+        return;
+      }
       const decisions = rows.length ? await importIncidents(kind, rows, false) : [];
       showImportResults([...decisions, ...invalid]);
       if (!results.length) importStatus.textContent = tr('incidentImport.empty');
-      const automatic = (audit && rows.length) || decisions.some(row => row.result === 'ready' || row.result === 'refresh_details');
+      const automatic = (audit && rows.length) || decisions.some(row =>
+        ['ready','refresh_details','baseline','auto_driver','mark_i'].includes(row.result)
+        || (cargo && ['no_trip','multiple_trips','driver_mismatch'].includes(row.result)));
       const pending = [];
-      if (kind === 'traffic_accident') {
+      if (kind === 'traffic_accident' || cargo) {
         const byNumber = new Map(rows.map(row => [row.row_no, row]));
         for (const decision of decisions) {
           const row = byNumber.get(decision.source_row);
+          if (!row) continue;
           row.preview_result = decision.result;
-          if (!reviewReasons.has(decision.result)) continue;
+          row.review_version = decision.review_version;
+          if (cargo ? !['no_trip','multiple_trips','driver_mismatch','review_change'].includes(decision.result)
+            && !(decision.result === 'waiting' && importFields.showWaiting.checked)
+            : !reviewReasons.has(decision.result)) continue;
           if (!('review_version' in decision)) {
             importStatus.textContent += ' · ' + label('reviewMigration');
             return;
           }
-          row.review_version = decision.review_version;
           pending.push(row);
         }
-        if (pending.length) await renderReview(pending);
+        if (pending.length) await renderReview(pending, cargo);
       }
       if (automatic || pending.length) {
         preview = { kind, rows, invalid, automatic, pending };
@@ -304,7 +324,8 @@ export function initJourneyOffice({ find, tr, supabase, rpc, allRows, canEditTri
         await loadIncidentAlerts(rows, new Set(decisions.filter(row => row.result === 'duplicate').map(row => row.source_row)));
       }
     } catch (error) {
-      const reason = ['layout', 'size', 'reader'].includes(error.message) ? error.message : 'error';
+      const reason = error.code === 'PGRST202' && importFields.kind.value === 'cargo_damage' ? 'defectMigration'
+        : ['layout', 'size', 'reader'].includes(error.message) ? error.message : 'error';
       importStatus.textContent = tr('incidentImport.' + reason);
     } finally {
       setImportBusy(false);
@@ -325,7 +346,7 @@ export function initJourneyOffice({ find, tr, supabase, rpc, allRows, canEditTri
         await refresh(selectedId());
         return;
       }
-      const changed = new Set(decisions.filter(row => ['imported', 'details_updated', 'assigned', 'rejected'].includes(row.result))
+      const changed = new Set(decisions.filter(row => ['imported', 'details_updated', 'assigned', 'rejected', 'missing_i','baseline'].includes(row.result))
         .map(row => row.source_row));
       if (changed.size) {
         driverWarnings.refresh();
@@ -339,7 +360,7 @@ export function initJourneyOffice({ find, tr, supabase, rpc, allRows, canEditTri
         }
       }
     } catch (error) {
-      importStatus.textContent = tr('incidentImport.error');
+      importStatus.textContent = label(error.message === 'journey_defect_preview_changed' ? 'previewChanged' : 'error');
     } finally {
       setImportBusy(false);
     }

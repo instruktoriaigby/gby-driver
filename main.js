@@ -5,7 +5,7 @@ import { initUzduotys } from './pages/js/uzduotys.js';
 import { initVilkikoPriemimas } from './pages/js/vilkiko-priemimas.js';
 import { initMasterDriver } from './pages/js/master-driver.js';
 import { initLogin } from './pages/js/login.js';
-import { initKelionesLapas } from './pages/js/keliones-lapas.js?v=179';
+import { initKelionesLapas } from './pages/js/keliones-lapas.js?v=180';
 import { initJourneyPayroll } from './pages/js/keliones-payroll.js';
 import { initI18n, applyTranslations, t } from './i18n.js';
 
@@ -908,7 +908,7 @@ if (images.length > 0) {
         content.innerHTML = `<div class="text-slate-400" data-i18n="common.loading">${t('common.loading') || 'Kraunama...'}</div>`;
       }
 
-      const version = page === 'keliones-lapas' ? '?v=179' : '';
+      const version = page === 'keliones-lapas' ? '?v=180' : '';
       const res = await fetch(`pages/${page}.html${version}`, { cache: 'no-store' });
 
       if (!res.ok) {
